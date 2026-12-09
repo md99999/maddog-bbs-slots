@@ -11,8 +11,16 @@ $s = MDBBS_Settings::all();
 
 <div class="mdbbs-panel mdbbs-hero">
     <div class="mdbbs-hero-top">
-        <img class="mdbbs-logo" src="<?php echo esc_url(MDBBS_URL . 'assets/img/maddog-bbs-slots-logo.svg'); ?>"
-             width="400" height="400" alt="<?php echo esc_attr(MDBBS_GAME_NAME); ?>!">
+        <div class="mdbbs-hero-logo">
+            <img class="mdbbs-logo" src="<?php echo esc_url(MDBBS_URL . 'assets/img/maddog-bbs-slots-logo.svg'); ?>"
+                 width="400" height="400" alt="<?php echo esc_attr(MDBBS_GAME_NAME); ?>!">
+            <?php // Decorative reels: assets/js/maddog-bbs-slots.js gives them one cosmetic spin per visit. No server call, no credits. ?>
+            <div class="mdbbs-reels mdbbs-reels-attract" data-mdbbs-attract aria-hidden="true">
+                <?php foreach (['seven', 'jackpot', 'seven'] as $i => $key) : ?>
+                    <div class="mdbbs-reel" data-mdbbs-reel="<?php echo (int) $i; ?>"><?php echo MDBBS_UI::symbol($key); ?></div>
+                <?php endforeach; ?>
+            </div>
+        </div>
         <div class="mdbbs-hero-side">
             <div class="mdbbs-jackpot-box mdbbs-hero-jackpot">
                 <p class="mdbbs-jackpot-label">Progressive Jackpot</p>

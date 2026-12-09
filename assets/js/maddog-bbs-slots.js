@@ -1,5 +1,6 @@
 /*
- * Maddog BBS Slots: spins the reels on the Play page and keeps the progressive jackpot ticking.
+ * Maddog BBS Slots: spins the reels on the Play page, gives the home page's decorative reels one
+ * cosmetic spin per visit, and keeps the progressive jackpot ticking.
  *
  * The server decides every result. This script sends the wager, spins all three reels while it
  * waits, stops the first reel after three seconds and the others a second apart, then shows
@@ -199,9 +200,75 @@
       });
   };
 
+  /**
+   * The home page's attract mode: the decorative reels under the logo spin once per browser
+   * session as an enticement. Purely cosmetic: no request is sent, nothing is won or recorded, and
+   * the reels always settle on the same faces. Skipped for visitors who ask for reduced motion, and
+   * cut short the moment the visitor clicks, taps, presses a key or leaves the tab.
+   */
+  function attract(root) {
+    var SEEN = 'mdbbs_attract_seen';
+    var FINAL = ['seven', 'jackpot', 'seven'];
+    var reels = Array.prototype.slice.call(root.querySelectorAll('[data-mdbbs-reel]'));
+    if (!keys.length || reels.length !== FINAL.length) return;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    } catch (e) { return; }
+    // Once per visit. If storage is blocked (some private modes throw), skip rather than spin on every page view.
+    try {
+      if (window.sessionStorage.getItem(SEEN)) return;
+      window.sessionStorage.setItem(SEEN, '1');
+    } catch (e) { return; }
+
+    var timers = [];
+    var pending = [];
+    var finished = false;
+
+    function stop(i) {
+      clearInterval(timers[i]);
+      timers[i] = null;
+      var reel = reels[i];
+      if (!reel.classList.contains('mdbbs-spinning')) return;
+      reel.classList.remove('mdbbs-spinning');
+      reel.replaceChildren(symbolNode(FINAL[i]));
+      reel.classList.add('mdbbs-stopped');
+      setTimeout(function () { reel.classList.remove('mdbbs-stopped'); }, 300);
+    }
+    function finish() {
+      if (finished) return;
+      finished = true;
+      pending.forEach(clearTimeout);
+      for (var i = 0; i < reels.length; i++) stop(i);
+      document.removeEventListener('pointerdown', finish, true);
+      document.removeEventListener('keydown', finish, true);
+      document.removeEventListener('visibilitychange', onHidden);
+    }
+    function onHidden() { if (document.hidden) finish(); }
+
+    document.addEventListener('pointerdown', finish, true);
+    document.addEventListener('keydown', finish, true);
+    document.addEventListener('visibilitychange', onHidden);
+
+    // A short pause so the page settles, then all three spin; they stop left to right, like the real machine.
+    pending.push(setTimeout(function () {
+      if (finished) return;
+      reels.forEach(function (reel, i) {
+        reel.classList.add('mdbbs-spinning');
+        timers[i] = setInterval(function () {
+          reel.replaceChildren(symbolNode(keys[Math.floor(Math.random() * keys.length)]));
+        }, 70);
+      });
+      pending.push(setTimeout(function () { stop(0); }, 1800));
+      pending.push(setTimeout(function () { stop(1); }, 2500));
+      pending.push(setTimeout(finish, 3200));
+    }, 600));
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     var root = document.querySelector('[data-mdbbs-machine]');
     if (root && cfg.nonce && root.querySelector('[data-mdbbs="form"]')) new Machine(root);
+    var showcase = document.querySelector('[data-mdbbs-attract]');
+    if (showcase) attract(showcase);
     startTicker();
   });
 })();
