@@ -130,6 +130,9 @@
 .mdbbs-game.mdbbs-game .mdbbs-hero-jackpot { display: block; margin: 0; padding: 18px 16px; }
 .mdbbs-game.mdbbs-game .mdbbs-hero-jackpot p:last-child { margin: 0; }
 @media (max-width: 760px) { .mdbbs-hero-top { grid-template-columns: 1fr; } }
+/* The home page's decorative reels under the logo: the Play page's machine, a size smaller. */
+.mdbbs-game.mdbbs-game .mdbbs-reels-attract { max-width: 360px; margin: 12px auto 0; padding: 8px; gap: 8px; font-size: .8em; }
+.mdbbs-game.mdbbs-game .mdbbs-reels-attract .mdbbs-reel { height: 96px; }
 /* Hall of Fame: a smaller logo centred above the records, so the tables stay near the top of the page. */
 .mdbbs-game.mdbbs-game .mdbbs-hof-banner > h2 { text-align: center; }
 .mdbbs-game .mdbbs-logo.mdbbs-logo-small { width: 240px; margin-bottom: 12px; }
