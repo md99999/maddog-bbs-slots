@@ -249,7 +249,8 @@
     document.addEventListener('keydown', finish, true);
     document.addEventListener('visibilitychange', onHidden);
 
-    // A short pause so the page settles, then all three spin; they stop left to right, like the real machine.
+    // A short pause so the page settles, then all three spin for about six seconds; they stop left to
+    // right, like the real machine.
     pending.push(setTimeout(function () {
       if (finished) return;
       reels.forEach(function (reel, i) {
@@ -258,9 +259,9 @@
           reel.replaceChildren(symbolNode(keys[Math.floor(Math.random() * keys.length)]));
         }, 70);
       });
-      pending.push(setTimeout(function () { stop(0); }, 1800));
-      pending.push(setTimeout(function () { stop(1); }, 2500));
-      pending.push(setTimeout(finish, 3200));
+      pending.push(setTimeout(function () { stop(0); }, 4000));
+      pending.push(setTimeout(function () { stop(1); }, 5000));
+      pending.push(setTimeout(finish, 6000));
     }, 600));
   }
 
