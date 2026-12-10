@@ -203,12 +203,18 @@
   /**
    * The home page's attract mode: the decorative reels under the logo spin once per browser
    * session as an enticement. Purely cosmetic: no request is sent, nothing is won or recorded, and
-   * the reels always settle on the same faces. Skipped for visitors who ask for reduced motion, and
-   * cut short the moment the visitor clicks, taps, presses a key or leaves the tab.
+   * the reels always settle on the same faces. Skipped for visitors who ask for reduced motion.
+   *
+   * The spin waits until the page has finished loading (or MAX_WAIT has passed) and the reels are
+   * actually on screen, so the visitor sees all of it rather than losing the start to a slow page.
+   * Switching to another tab ends it at once.
    */
   function attract(root) {
     var SEEN = 'mdbbs_attract_seen';
     var FINAL = ['seven', 'jackpot', 'seven'];
+    var STOPS = [5000, 6000, 7000]; // ms after the spin starts when each reel stops, left to right.
+    var SETTLE = 400;               // ms pause once the reels are visible, before they start.
+    var MAX_WAIT = 5000;            // ms to wait for a slow page to finish loading before going anyway.
     var reels = Array.prototype.slice.call(root.querySelectorAll('[data-mdbbs-reel]'));
     if (!keys.length || reels.length !== FINAL.length) return;
     try {
@@ -217,11 +223,11 @@
     // Once per visit. If storage is blocked (some private modes throw), skip rather than spin on every page view.
     try {
       if (window.sessionStorage.getItem(SEEN)) return;
-      window.sessionStorage.setItem(SEEN, '1');
     } catch (e) { return; }
 
     var timers = [];
     var pending = [];
+    var started = false;
     var finished = false;
 
     function stop(i) {
@@ -239,30 +245,59 @@
       finished = true;
       pending.forEach(clearTimeout);
       for (var i = 0; i < reels.length; i++) stop(i);
-      document.removeEventListener('pointerdown', finish, true);
-      document.removeEventListener('keydown', finish, true);
       document.removeEventListener('visibilitychange', onHidden);
     }
-    function onHidden() { if (document.hidden) finish(); }
+    function onHidden() { if (document.hidden && started) finish(); }
 
-    document.addEventListener('pointerdown', finish, true);
-    document.addEventListener('keydown', finish, true);
-    document.addEventListener('visibilitychange', onHidden);
-
-    // A short pause so the page settles, then all three spin for about six seconds; they stop left to
-    // right, like the real machine.
-    pending.push(setTimeout(function () {
-      if (finished) return;
+    function spin() {
+      if (started || finished || document.hidden) return;
+      started = true;
+      // Counted as seen only once it has really played.
+      try { window.sessionStorage.setItem(SEEN, '1'); } catch (e) { /* storage refused: it may play again */ }
       reels.forEach(function (reel, i) {
         reel.classList.add('mdbbs-spinning');
         timers[i] = setInterval(function () {
           reel.replaceChildren(symbolNode(keys[Math.floor(Math.random() * keys.length)]));
         }, 70);
       });
-      pending.push(setTimeout(function () { stop(0); }, 4000));
-      pending.push(setTimeout(function () { stop(1); }, 5000));
-      pending.push(setTimeout(finish, 6000));
-    }, 600));
+      STOPS.forEach(function (ms, i) {
+        pending.push(setTimeout(i === STOPS.length - 1 ? finish : function () { stop(i); }, ms));
+      });
+    }
+
+    /** Starts the spin once the reels are at least half on screen and the tab is in front. */
+    function whenVisible() {
+      if (finished) return;
+      var go = function () { pending.push(setTimeout(spin, SETTLE)); };
+      if (!('IntersectionObserver' in window)) { go(); return; }
+      var io = new IntersectionObserver(function (entries) {
+        if (entries.some(function (en) { return en.isIntersecting; }) && !document.hidden) {
+          io.disconnect();
+          go();
+        }
+      }, { threshold: 0.5 });
+      io.observe(root);
+      // A tab opened in the background: try again when it comes to the front.
+      document.addEventListener('visibilitychange', function retry() {
+        if (document.hidden || started) return;
+        document.removeEventListener('visibilitychange', retry);
+        io.disconnect();
+        io.observe(root);
+      });
+    }
+
+    document.addEventListener('visibilitychange', onHidden);
+    var waited = false;
+    var afterLoad = function () {
+      if (waited) return;
+      waited = true;
+      whenVisible();
+    };
+    if (document.readyState === 'complete') afterLoad();
+    else {
+      window.addEventListener('load', afterLoad, { once: true });
+      pending.push(setTimeout(afterLoad, MAX_WAIT));
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function () {
