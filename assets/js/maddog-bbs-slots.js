@@ -212,7 +212,7 @@
   function attract(root) {
     var SEEN = 'mdbbs_attract_seen';
     var FINAL = ['seven', 'jackpot', 'seven'];
-    var STOPS = [5000, 6000, 7000]; // ms after the spin starts when each reel stops, left to right.
+    var STOPS = [3000, 4000, 5000]; // ms after the spin starts when each reel stops, left to right.
     var SETTLE = 400;               // ms pause once the reels are visible, before they start.
     var MAX_WAIT = 5000;            // ms to wait for a slow page to finish loading before going anyway.
     var reels = Array.prototype.slice.call(root.querySelectorAll('[data-mdbbs-reel]'));
