@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<ruleset name="MadDog BBS Slots - security">
+    <description>Security and compatibility sniffs only: output escaping, nonces, input validation and sanitization, prepared SQL, dangerous functions and PHP version support. No style rules, so every finding is worth reading.</description>
+
+    <file>.</file>
+
+    <exclude-pattern>/vendor/*</exclude-pattern>
+    <exclude-pattern>/node_modules/*</exclude-pattern>
+    <exclude-pattern>/tmp-build/*</exclude-pattern>
+    <exclude-pattern>/tools/*</exclude-pattern>
+    <exclude-pattern>/.git/*</exclude-pattern>
+    <exclude-pattern>/.github/*</exclude-pattern>
+
+    <arg name="extensions" value="php"/>
+    <arg name="basepath" value="."/>
+    <arg name="parallel" value="8"/>
+    <arg value="sp"/>
+
+    <!-- Escaping, nonces, $_GET/$_POST/$_REQUEST/$_COOKIE/$_SERVER handling, capability checks. -->
+    <rule ref="WordPress.Security"/>
+
+    <!-- Unprepared and interpolated SQL, direct queries, slow meta queries. -->
+    <rule ref="WordPress.DB"/>
+
+    <!-- eval, create_function, extract, serialize/unserialize, error_reporting and other risky calls. -->
+    <rule ref="WordPress.PHP.DiscouragedPHPFunctions">
+        <properties>
+            <property name="exclude" type="array"/>
+        </properties>
+    </rule>
+    <rule ref="WordPress.PHP.DevelopmentFunctions"/>
+    <rule ref="WordPress.PHP.RestrictedPHPFunctions"/>
+    <rule ref="WordPress.PHP.StrictInArray"/>
+    <rule ref="WordPress.PHP.DontExtract"/>
+    <rule ref="WordPress.PHP.NoSilencedErrors"/>
+    <rule ref="WordPress.PHP.IniSet"/>
+    <rule ref="WordPress.WP.AlternativeFunctions"/>
+    <rule ref="WordPress.WP.DiscouragedFunctions"/>
+    <rule ref="WordPress.WP.GlobalVariablesOverride"/>
+    <rule ref="WordPress.CodeAnalysis.AssignmentInTernaryCondition"/>
+    <rule ref="WordPress.CodeAnalysis.EscapedNotTranslated"/>
+    <rule ref="Generic.PHP.BacktickOperator"/>
+    <rule ref="Squiz.PHP.Eval"/>
+    <rule ref="Universal.Operators.StrictComparisons"/>
+
+    <!-- Must match the "Requires PHP" and "Requires at least" headers in maddog-bbs-slots.php. -->
+    <config name="testVersion" value="8.0-"/>
+    <config name="minimum_wp_version" value="7.0"/>
+    <rule ref="PHPCompatibilityWP"/>
+</ruleset>

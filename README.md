@@ -472,6 +472,21 @@ when the update lands may see one "expired" message; reloading the page fixes it
 
 ---
 
+## Automated checks
+
+Every pull request and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| Check | What it does | Blocks a merge? |
+| --- | --- | --- |
+| PHP lint | `php -l` on every PHP file, on PHP 8.0 through 8.5 | Yes |
+| PHPCS (security) | WordPress Coding Standards security and database sniffs (escaping, nonces, input sanitization, prepared SQL) plus PHP compatibility, from `phpcs-security.xml.dist` | Not yet (report-only) |
+| PHPCS (full WPCS) | The full WordPress-Extra and WordPress-Docs standards, from `phpcs.xml.dist` | Not yet (report-only) |
+| Plugin Check | The official WordPress.org Plugin Check, run against the release zip that `tools/build-zip.php` builds | Not yet (report-only) |
+
+Report-only checks put their findings in the run's summary and as annotations on the pull request. To make one blocking, set its `REPORT_ONLY` to `'false'` in the workflow.
+
+To run PHPCS locally: `composer install`, then `composer lint:security` or `composer lint`. The dev tools in `composer.json` never ship in the plugin zip.
+
 ## License
 
 Copyright (C) 2026 Bill Mantz, <https://maddogproductions.online/>

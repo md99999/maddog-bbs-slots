@@ -23,11 +23,17 @@ $root = dirname(__DIR__);
 $slug = 'maddog-bbs-slots';
 
 /** Anything that is not part of the plugin: repository metadata, this script, build output. */
-$skip_dirs  = ['.git', '.github', '.idea', '.vscode', 'node_modules', 'vendor', 'tools'];
+$skip_dirs  = ['.git', '.github', '.idea', '.vscode', 'node_modules', 'vendor', 'tools', 'tmp-build'];
 $skip_files = ['.gitignore', '.gitattributes', '.DS_Store', 'Thumbs.db', 'desktop.ini'];
 $skip_exts  = ['zip', 'log', 'swp', 'bak', 'orig', 'rej'];
-/** Repository documents that are not part of the plugin, by path from the plugin folder. */
-$skip_paths = ['docs/SETUP-BBS-ON-WORDPRESS.md'];
+/** Repository documents and dev tooling that are not part of the plugin, by path from the plugin folder. */
+$skip_paths = [
+    'docs/SETUP-BBS-ON-WORDPRESS.md',
+    'composer.json',
+    'composer.lock',
+    'phpcs.xml.dist',
+    'phpcs-security.xml.dist',
+];
 
 $version = 'unknown';
 $header = (string) file_get_contents($root . '/' . $slug . '.php');

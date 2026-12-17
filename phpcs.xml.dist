@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<ruleset name="MadDog BBS Slots">
+    <description>Full WordPress Coding Standards for the plugin, including style. Report-only in CI for now.</description>
+
+    <file>.</file>
+
+    <!-- Development-only folders and dependencies; none of these ship in the plugin zip. -->
+    <exclude-pattern>/vendor/*</exclude-pattern>
+    <exclude-pattern>/node_modules/*</exclude-pattern>
+    <exclude-pattern>/tmp-build/*</exclude-pattern>
+    <exclude-pattern>/tools/*</exclude-pattern>
+    <exclude-pattern>/.git/*</exclude-pattern>
+    <exclude-pattern>/.github/*</exclude-pattern>
+
+    <arg name="extensions" value="php"/>
+    <arg name="basepath" value="."/>
+    <arg name="parallel" value="8"/>
+    <arg value="sp"/>
+
+    <rule ref="WordPress-Extra"/>
+    <rule ref="WordPress-Docs"/>
+
+    <!-- Must match the "Requires PHP" and "Requires at least" headers in maddog-bbs-slots.php. -->
+    <config name="testVersion" value="8.0-"/>
+    <config name="minimum_wp_version" value="7.0"/>
+    <rule ref="PHPCompatibilityWP"/>
+
+    <rule ref="WordPress.WP.I18n">
+        <properties>
+            <property name="text_domain" type="array">
+                <element value="maddog-bbs-slots"/>
+            </property>
+        </properties>
+    </rule>
+
+    <rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+        <properties>
+            <property name="prefixes" type="array">
+                <element value="mdbbs"/>
+                <element value="MDBBS"/>
+                <element value="maddog_bbs"/>
+            </property>
+        </properties>
+    </rule>
+</ruleset>
