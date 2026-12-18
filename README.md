@@ -194,8 +194,8 @@ activate it, and keep that name.
 many servers anyone who knows the path can read it. Nothing a release zip installs needs that protection:
 every PHP file exits when loaded directly (the database schema is a PHP file for exactly that
 reason), every directory has an empty `index.php` so nothing can be listed, and the rest is
-stylesheets, scripts and public documentation. For copies that carry extra files, the plugin ships
-an `.htaccess` that refuses every dotfile and dot-folder (`.git`, `.env`, `.gitignore` and the like),
+stylesheets, scripts and public documentation. For copies that carry extra files, the repository has
+an `.htaccess` (release zips leave it out, as WordPress.org's Plugin Check requires) that refuses every dotfile and dot-folder (`.git`, `.env`, `.gitignore` and the like),
 `*.sql`, `*.md`, `*.json`, logs and editor leftovers. Apache is the only server that reads `.htaccess`;
 on nginx, add this to the server block, which refuses the same files:
 
@@ -277,12 +277,15 @@ Only the plugin itself belongs in the zip. Leave these out (methods 1 and 2 do i
 | `.git/` | the repository and its whole history; the one that matters most |
 | `.github/` | GitHub settings and workflows |
 | `.gitignore`, `.gitattributes`, and any other `.git*` file (`.gitmodules`, `.gitkeep`) | git configuration |
-| `tools/` | the zip builder, `build-zip.php` |
+| `tools/` | the zip builder, `build-zip.php`, and the spin test |
+| `tests/`, `phpunit.xml.dist` | the PHPUnit tests and their configuration |
+| `composer.json`, `composer.lock`, `phpcs.xml.dist`, `phpcs-security.xml.dist` | the development tools and coding-standards configuration |
+| `.htaccess` | only for installs from a clone |
 | `docs/SETUP-BBS-ON-WORDPRESS.md` | the sysop's site-setup guide; it is about the site, not the plugin |
 | `.vscode/`, `.idea/`, `node_modules/`, `vendor/` | editor settings and dependency folders, if you have any |
-| `*.zip`, `*.log`, `*.swp`, `*.bak`, `.DS_Store`, `Thumbs.db`, `desktop.ini` | earlier builds, logs and editor or system leftovers |
+| `*.zip`, `*.log`, `*.swp`, `*.bak`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.phpunit.result.cache`, `tmp-build/` | earlier builds, logs, test output and editor or system leftovers |
 
-Everything else ships: `maddog-bbs-slots.php`, `uninstall.php`, `index.php`, `.htaccess`, `README.md`,
+Everything else ships: `maddog-bbs-slots.php`, `uninstall.php`, `index.php`, `readme.txt`, `README.md`,
 `SECURITY.md`, `LICENSE`, and the `admin/`, `assets/`, `docs/` (just its `index.php`), `includes/`,
 `maintenance/` and `sql/` folders. If any of the left-out items reach a site anyway, **Maddog BBS Slots →
 Dashboard → Install health** lists them.
@@ -472,6 +475,24 @@ when the update lands may see one "expired" message; reloading the page fixes it
 
 ---
 
+## Automated checks
+
+Every pull request and every push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| Check | What it does | Blocks a merge? |
+| --- | --- | --- |
+| PHP lint | `php -l` on every PHP file, on PHP 8.0 through 8.5 | Yes |
+| PHPCS (security) | WordPress Coding Standards security and database sniffs (escaping, nonces, input sanitization, prepared SQL) plus PHP compatibility, from `phpcs-security.xml.dist` | Yes |
+| Tests | PHPUnit (`tests/`) against a real MySQL database on PHP 8.0, 8.3 and 8.5, plus `tools/test-spin.php` | Yes |
+| Plugin Check | The official WordPress.org Plugin Check, run against the release zip that `tools/build-zip.php` builds | Yes |
+| PHPCS (full WPCS) | The full WordPress-Extra and WordPress-Docs standards, from `phpcs.xml.dist`. Almost all of it is layout (tabs, spacing, Yoda conditions) | No (report-only) |
+
+Plugin Check is told to expect one finding, `plugin_updater_detected`: the `Update URI` header is kept on purpose, because it stops WordPress offering a WordPress.org plugin that shares this folder name as an "update". That rule is for plugins hosted on WordPress.org, which this one is not.
+
+The tests cover each class of finding the first Plugin Check run reported: every database path runs against tables whose prefix MySQL only accepts quoted (so an unquoted table name fails), every HTML helper's markup is checked against the allowlist it is echoed through, posted fields are sanitized and no handler runs before its nonce and capability checks, and the release zip carries no hidden or development files and only PHP files that refuse direct access.
+
+To run them locally: `composer install`, then `composer lint:security`, `composer lint` and `composer test`. The database tests need a scratch MySQL or MariaDB database, set with `MDBBS_TEST_DB_HOST`, `_PORT`, `_NAME`, `_USER` and `_PASS` (defaults `127.0.0.1`, `3306`, `wp`, `wp`, `wp`); without one they are skipped. None of the development files ships in the plugin zip, and if any reach a site, **Install health** says so.
+
 ## License
 
 Copyright (C) 2026 Bill Mantz, <https://maddogproductions.online/>
@@ -490,7 +511,8 @@ is with you.
 
 ```
 maddog-bbs-slots.php              plugin bootstrap and hooks
-.htaccess                     refuses .git, the schema and docs on Apache, for installs from a clone
+readme.txt                    the WordPress.org-format readme (versions, changelog) Plugin Check reads
+.htaccess                     refuses .git, the schema and docs on Apache, for installs from a clone (not shipped)
 uninstall.php                 removes the cron job, and the data if "Delete all data" is ticked
 SECURITY.md                   how to report a vulnerability, and how input is handled
 sql/schema.php                database schema (applied with dbDelta and the site's table prefix)
@@ -500,6 +522,8 @@ includes/class-mdbbs-migration.php moves the data of the old WP BBS Slots plugin
 tools/build-zip.php           builds an installable zip with PHP alone (not shipped in releases)
 tools/build-logo.py           draws the ANSI-art logo in assets/img (not shipped in releases)
 tools/test-spin.php           tests that a spin saves completely or not at all, on a scratch MySQL database (not shipped)
+tests/                        PHPUnit tests, run by CI against MySQL (not shipped)
+.github/workflows/ci.yml      the CI pipeline: lint, PHPCS, tests and Plugin Check (not shipped)
 includes/services/            players, the machine (spins, scores, jackpot, bailout),
                               Hall of Fame records, daily maintenance
 includes/frontend/            shortcodes, form and AJAX handlers, UI helpers, page views

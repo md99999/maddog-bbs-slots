@@ -63,14 +63,17 @@ class MDBBS_Slots {
         if (!in_array($bet, MDBBS_Game::BETS, true)) throw new MDBBS_Exception('Choose a wager from the list.');
         $id = (int) $p->id;
 
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         if ($wpdb->query('START TRANSACTION') === false) {
             throw new MDBBS_Exception('The machine is not available just now. Nothing was charged; please try again.');
         }
         try {
             $outcome = self::play($id, $bet);
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
             if ($wpdb->query('COMMIT') === false) throw new RuntimeException('COMMIT failed: ' . $wpdb->last_error);
             return $outcome;
         } catch (Throwable $e) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
             $wpdb->query('ROLLBACK');
             // A refusal meant for the player (no spins left, wager too high) passes through as it is.
             if ($e instanceof MDBBS_Exception) throw $e;
@@ -95,9 +98,10 @@ class MDBBS_Slots {
         if ((int) $p->bankroll < $bet) throw new MDBBS_Exception('Your bankroll does not cover that wager. Choose a smaller one.', 'warning');
 
         // Take the wager and the spin in one guarded statement, so a double click cannot spend either twice.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $took = $wpdb->query($wpdb->prepare(
-            "UPDATE $t SET bankroll = bankroll - %d, spins_left = spins_left - 1 WHERE id = %d AND bankroll >= %d AND spins_left > 0",
-            $bet, $p->id, $bet
+            'UPDATE %i SET bankroll = bankroll - %d, spins_left = spins_left - 1 WHERE id = %d AND bankroll >= %d AND spins_left > 0',
+            $t, $bet, $p->id, $bet
         ));
         if (!$took) throw new MDBBS_Exception('That spin did not go through. Please try again.');
 
@@ -106,11 +110,12 @@ class MDBBS_Slots {
 
         // Every spin feeds the progressive. This also locks the jackpot row until the spin is saved, so
         // spins that could win it take turns and claim_jackpot() always sees the true pot.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $fed = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . MDBBS_DB::t('state') . ' SET state_value = state_value + %d, updated_at = %s WHERE state_key = %s',
-            MDBBS_Settings::get('jackpot_increment'), current_time('mysql'), 'jackpot'
+            'UPDATE %i SET state_value = state_value + %d, updated_at = %s WHERE state_key = %s',
+            MDBBS_DB::t('state'), MDBBS_Settings::get('jackpot_increment'), current_time('mysql'), 'jackpot'
         ));
-        if ($fed === false) throw new RuntimeException('Progressive not updated: ' . $wpdb->last_error);
+        if ($fed === false) throw new RuntimeException('Progressive not updated: ' . $wpdb->last_error); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- RuntimeException messages only reach the admin log, which escapes on output.
 
         $reels = [self::roll(), self::roll(), self::roll()];
         $result = self::evaluate($reels);
@@ -122,23 +127,24 @@ class MDBBS_Slots {
         // MySQL applies these left to right, so best_streak and peak_bankroll see the new values, and
         // days_played counts the day before today_spins moves off zero.
         // The bankroll is capped at MAX_SCORE so a win can never push it past what the column holds.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $settled = $wpdb->query($wpdb->prepare(
-            "UPDATE $t SET days_played = days_played + IF(today_spins = 0, 1, 0), bankroll = LEAST(bankroll + %d, %d), spins_left = spins_left + %d, last_bet = %d,
+            'UPDATE %i SET days_played = days_played + IF(today_spins = 0, 1, 0), bankroll = LEAST(bankroll + %d, %d), spins_left = spins_left + %d, last_bet = %d,
                 today_spins = today_spins + 1, today_won = today_won + %d,
                 total_spins = total_spins + 1, total_wins = total_wins + %d, total_won = total_won + %d,
                 biggest_win = GREATEST(biggest_win, %d),
                 current_streak = IF(%d = 1, current_streak + 1, 0), best_streak = GREATEST(best_streak, current_streak),
                 jackpots_won = jackpots_won + %d, peak_bankroll = GREATEST(peak_bankroll, bankroll), last_played = %s
-             WHERE id = %d",
-            $win, MDBBS_Game::MAX_SCORE, $bonus, $bet, $win, $won ? 1 : 0, $win, $win, $won ? 1 : 0,
+             WHERE id = %d',
+            $t, $win, MDBBS_Game::MAX_SCORE, $bonus, $bet, $win, $won ? 1 : 0, $win, $win, $won ? 1 : 0,
             $result['kind'] === 'jackpot' ? 1 : 0, $now, $p->id
         ));
         // Never leave a player charged for a spin that was not paid out: spin() rolls the wager, the
         // progressive and any jackpot claim back together.
-        if ($settled === false) throw new RuntimeException('Payout not saved: ' . $wpdb->last_error);
+        if ($settled === false) throw new RuntimeException('Payout not saved: ' . $wpdb->last_error); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- RuntimeException messages only reach the admin log, which escapes on output.
 
         $p = MDBBS_Player::fresh($p->id);
-        if (!$p) throw new RuntimeException('Player row missing after the payout: ' . $wpdb->last_error);
+        if (!$p) throw new RuntimeException('Player row missing after the payout: ' . $wpdb->last_error); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- RuntimeException messages only reach the admin log, which escapes on output.
         $news = self::record_spin($p, $reels, $result, $bet, $win);
 
         if ($won) {
@@ -186,7 +192,8 @@ class MDBBS_Slots {
         global $wpdb;
         $table = MDBBS_DB::t('state');
         $read = function () use ($wpdb, $table) {
-            return $wpdb->get_var($wpdb->prepare("SELECT state_value FROM $table WHERE state_key = %s", 'jackpot'));
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+            return $wpdb->get_var($wpdb->prepare('SELECT state_value FROM %i WHERE state_key = %s', $table, 'jackpot'));
         };
         $amount = $read();
         if ($amount === null) {
@@ -194,12 +201,13 @@ class MDBBS_Slots {
             MDBBS_Installer::seed_state();
             $amount = $read();
         }
-        if ($amount === null) throw new RuntimeException('Jackpot not readable: ' . $wpdb->last_error);
+        if ($amount === null) throw new RuntimeException('Jackpot not readable: ' . $wpdb->last_error); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- RuntimeException messages only reach the admin log, which escapes on output.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $reset = $wpdb->query($wpdb->prepare(
-            "UPDATE $table SET state_value = %d, updated_at = %s WHERE state_key = %s",
-            MDBBS_Settings::get('jackpot_seed'), current_time('mysql'), 'jackpot'
+            'UPDATE %i SET state_value = %d, updated_at = %s WHERE state_key = %s',
+            $table, MDBBS_Settings::get('jackpot_seed'), current_time('mysql'), 'jackpot'
         ));
-        if ($reset === false) throw new RuntimeException('Jackpot not reset: ' . $wpdb->last_error);
+        if ($reset === false) throw new RuntimeException('Jackpot not reset: ' . $wpdb->last_error); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- RuntimeException messages only reach the admin log, which escapes on output.
         return (int) $amount;
     }
 
@@ -214,10 +222,11 @@ class MDBBS_Slots {
         $amount = MDBBS_Settings::get('bailout_amount');
         $today = MDBBS_Game::today();
         if ($amount <= 0 || (int) $p->spins_left <= 0 || (int) $p->bankroll >= $threshold || $p->bailout_date === $today) return '';
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $done = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . MDBBS_DB::t('players') . ' SET bankroll = bankroll + %d, bailout_date = %s
+            'UPDATE %i SET bankroll = bankroll + %d, bailout_date = %s
              WHERE id = %d AND bankroll < %d AND spins_left > 0 AND (bailout_date IS NULL OR bailout_date <> %s)',
-            $amount, $today, $p->id, $threshold, $today
+            MDBBS_DB::t('players'), $amount, $today, $p->id, $threshold, $today
         ));
         if (!$done) return '';
         MDBBS_Log::news('bailout', sprintf('%s ran low and took the daily bailout of %s credits.', $p->player_name, MDBBS_Game::fmt($amount)), $p->id);
@@ -234,10 +243,11 @@ class MDBBS_Slots {
         $today = MDBBS_Game::today();
         // today_spins only moves once a spin is settled, so it is still 0 here on the day's first spin.
         if ($p->started_date === $today || (int) $p->today_spins !== 0) return;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $done = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . MDBBS_DB::t('players') . ' SET started_date = %s
+            'UPDATE %i SET started_date = %s
              WHERE id = %d AND today_spins = 0 AND (started_date IS NULL OR started_date <> %s)',
-            $today, $p->id, $today
+            MDBBS_DB::t('players'), $today, $p->id, $today
         ));
         if (!$done) return;
         $spins = (int) $p->spins_left;
@@ -258,10 +268,11 @@ class MDBBS_Slots {
         $broke = $spins > 0 && (int) $p->bankroll < $min;
         if (($spins > 0 && !$broke) || $p->finished_date === $today) return;
         // The guard re-checks the same condition in the database, so only the request that ends the day reports it.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $done = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . MDBBS_DB::t('players') . ' SET finished_date = %s
+            'UPDATE %i SET finished_date = %s
              WHERE id = %d AND (spins_left <= 0 OR bankroll < %d) AND (finished_date IS NULL OR finished_date <> %s)',
-            $today, $p->id, $min, $today
+            MDBBS_DB::t('players'), $today, $p->id, $min, $today
         ));
         if (!$done) return;
         $played = (int) $p->today_spins;
@@ -284,6 +295,7 @@ class MDBBS_Slots {
         $name = $p->player_name;
 
         if ($result['kind'] === 'jackpot') {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
             $wpdb->insert(MDBBS_DB::t('jackpots'), [
                 'player_id' => $p->id, 'player_name' => $name, 'amount' => $win, 'bet' => $bet, 'won_at' => current_time('mysql'),
             ]);
@@ -318,8 +330,9 @@ class MDBBS_Slots {
         global $wpdb;
         $level = MDBBS_Game::rank_for(max((int) $p->peak_bankroll, (int) $p->bankroll), (int) $p->days_played);
         if ($level <= (int) $p->rank_level) return [];
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $done = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . MDBBS_DB::t('players') . ' SET rank_level = %d WHERE id = %d AND rank_level < %d', $level, $p->id, $level
+            'UPDATE %i SET rank_level = %d WHERE id = %d AND rank_level < %d', MDBBS_DB::t('players'), $level, $p->id, $level
         ));
         if (!$done) return [];
         $p->rank_level = $level;

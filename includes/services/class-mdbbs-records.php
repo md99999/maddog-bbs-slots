@@ -17,15 +17,17 @@ class MDBBS_Records {
         global $wpdb;
         $table = MDBBS_DB::t('records');
         $now = current_time('mysql');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $inserted = $wpdb->query($wpdb->prepare(
-            "INSERT IGNORE INTO $table (record_key, player_id, player_name, record_value, detail, achieved_at) VALUES (%s, %d, %s, %d, %s, %s)",
-            $key, $player->id, $player->player_name, $value, $detail, $now
+            'INSERT IGNORE INTO %i (record_key, player_id, player_name, record_value, detail, achieved_at) VALUES (%s, %d, %s, %d, %s, %s)',
+            $table, $key, $player->id, $player->player_name, $value, $detail, $now
         ));
         if ($inserted) return true;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         return (bool) $wpdb->query($wpdb->prepare(
-            "UPDATE $table SET player_id = %d, player_name = %s, record_value = %d, detail = %s, achieved_at = %s
-             WHERE record_key = %s AND record_value < %d",
-            $player->id, $player->player_name, $value, $detail, $now, $key, $value
+            'UPDATE %i SET player_id = %d, player_name = %s, record_value = %d, detail = %s, achieved_at = %s
+             WHERE record_key = %s AND record_value < %d',
+            $table, $player->id, $player->player_name, $value, $detail, $now, $key, $value
         ));
     }
 
@@ -40,9 +42,10 @@ class MDBBS_Records {
         $claimed = [];
         foreach (MDBBS_Game::RANKS as $i => $r) {
             if ($i <= 0 || $i > $level) continue;
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
             $done = $wpdb->query($wpdb->prepare(
-                'INSERT IGNORE INTO ' . MDBBS_DB::t('records') . ' (record_key, player_id, player_name, record_value, detail, achieved_at) VALUES (%s, %d, %s, %d, %s, %s)',
-                self::rank_key($i), $player->id, $player->player_name, $i, $r['title'], current_time('mysql')
+                'INSERT IGNORE INTO %i (record_key, player_id, player_name, record_value, detail, achieved_at) VALUES (%s, %d, %s, %d, %s, %s)',
+                MDBBS_DB::t('records'), self::rank_key($i), $player->id, $player->player_name, $i, $r['title'], current_time('mysql')
             ));
             if ($done) $claimed[] = $r['title'];
         }
@@ -54,25 +57,28 @@ class MDBBS_Records {
         global $wpdb;
         $table = MDBBS_DB::t('monthly');
         // reached_at is assigned before peak_bankroll so it compares against the old peak.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->query($wpdb->prepare(
-            "INSERT INTO $table (player_id, month, peak_bankroll, reached_at) VALUES (%d, %s, %d, %s)
+            'INSERT INTO %i (player_id, month, peak_bankroll, reached_at) VALUES (%d, %s, %d, %s)
              ON DUPLICATE KEY UPDATE
                reached_at = IF(VALUES(peak_bankroll) > peak_bankroll, VALUES(reached_at), reached_at),
-               peak_bankroll = GREATEST(peak_bankroll, VALUES(peak_bankroll))",
-            $player_id, MDBBS_Game::month(), $bankroll, current_time('mysql')
+               peak_bankroll = GREATEST(peak_bankroll, VALUES(peak_bankroll))',
+            $table, $player_id, MDBBS_Game::month(), $bankroll, current_time('mysql')
         ));
     }
 
     public static function get($key) {
         global $wpdb;
-        return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . MDBBS_DB::t('records') . ' WHERE record_key = %s', $key));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE record_key = %s', MDBBS_DB::t('records'), $key));
     }
 
     /** First to reach each rank, lowest rank first. */
     public static function rank_list() {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $rows = $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . MDBBS_DB::t('records') . ' WHERE record_key LIKE %s', $wpdb->esc_like('rank_') . '%'
+            'SELECT * FROM %i WHERE record_key LIKE %s', MDBBS_DB::t('records'), $wpdb->esc_like('rank_') . '%'
         ));
         $by_key = [];
         foreach ($rows as $row) $by_key[$row->record_key] = $row;
@@ -86,37 +92,42 @@ class MDBBS_Records {
 
     public static function biggest_jackpot() {
         global $wpdb;
-        return $wpdb->get_row('SELECT * FROM ' . MDBBS_DB::t('jackpots') . ' ORDER BY amount DESC, id ASC LIMIT 1');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM %i ORDER BY amount DESC, id ASC LIMIT 1', MDBBS_DB::t('jackpots')));
     }
 
     public static function jackpots($limit = 10) {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . MDBBS_DB::t('jackpots') . ' ORDER BY won_at DESC, id DESC LIMIT %d', max(1, (int) $limit)
+            'SELECT * FROM %i ORDER BY won_at DESC, id DESC LIMIT %d', MDBBS_DB::t('jackpots'), max(1, (int) $limit)
         ));
     }
 
     /** The highest monthly bankroll of all time. */
     public static function best_month() {
         global $wpdb;
-        return $wpdb->get_row(
-            'SELECT m.month, m.peak_bankroll, m.reached_at, p.player_name FROM ' . MDBBS_DB::t('monthly') . ' m
-             JOIN ' . MDBBS_DB::t('players') . ' p ON p.id = m.player_id
-             ORDER BY m.peak_bankroll DESC, m.reached_at ASC LIMIT 1'
-        );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        return $wpdb->get_row($wpdb->prepare(
+            'SELECT m.month, m.peak_bankroll, m.reached_at, p.player_name FROM %i m
+             JOIN %i p ON p.id = m.player_id
+             ORDER BY m.peak_bankroll DESC, m.reached_at ASC LIMIT 1',
+            MDBBS_DB::t('monthly'), MDBBS_DB::t('players')
+        ));
     }
 
     /** Each recent month's highest bankroll, newest month first. */
     public static function monthly_leaders($months = 12) {
         global $wpdb;
         $m = MDBBS_DB::t('monthly');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT m.month, m.peak_bankroll, p.player_name FROM $m m
-             JOIN " . MDBBS_DB::t('players') . " p ON p.id = m.player_id
-             JOIN (SELECT month, MAX(peak_bankroll) AS best FROM $m GROUP BY month) b
+            'SELECT m.month, m.peak_bankroll, p.player_name FROM %i m
+             JOIN %i p ON p.id = m.player_id
+             JOIN (SELECT month, MAX(peak_bankroll) AS best FROM %i GROUP BY month) b
                ON b.month = m.month AND b.best = m.peak_bankroll
-             ORDER BY m.month DESC, m.reached_at ASC LIMIT %d",
-            max(1, (int) $months) * 3
+             ORDER BY m.month DESC, m.reached_at ASC LIMIT %d',
+            $m, MDBBS_DB::t('players'), $m, max(1, (int) $months) * 3
         ));
         // A tie goes to whoever got there first: keep one row per month.
         $out = [];

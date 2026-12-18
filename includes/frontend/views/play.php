@@ -7,12 +7,15 @@
  * @var object $p the player
  */
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 
 // A player who ran low before the bailout rules applied (or whose bankroll an admin changed) gets it now.
 if (MDBBS_Slots::maybe_bailout($p)) {
     $p = MDBBS_Player::fresh($p->id);
     MDBBS_UI::flash('warning', 'Your bankroll was low, so the house has given you today\'s one-time bailout.');
-    echo MDBBS_UI::render_flashes();
+    echo wp_kses(MDBBS_UI::render_flashes(), MDBBS_UI::allowed_html());
 }
 
 $bankroll = (int) $p->bankroll;
@@ -21,11 +24,11 @@ $bet = MDBBS_Player::default_bet($p);
 $can_spin = $spins > 0 && $bankroll >= MDBBS_Game::min_bet();
 $start = ['seven', 'jackpot', 'seven'];
 if (!$can_spin) {
-    $status = $spins <= 0
+    $status_text = $spins <= 0
         ? 'No spins left today. Your spins come back tomorrow (site time).'
         : 'You are out of credits until tomorrow\'s top-up.';
 } else {
-    $status = 'Choose your wager and pull the handle.';
+    $status_text = 'Choose your wager and pull the handle.';
 }
 ?>
 <div class="mdbbs-panel mdbbs-machine" data-mdbbs-machine>
@@ -44,11 +47,11 @@ if (!$can_spin) {
 
     <div class="mdbbs-reels" aria-label="Reels">
         <?php foreach ($start as $i => $key) : ?>
-            <div class="mdbbs-reel" data-mdbbs-reel="<?php echo (int) $i; ?>"><?php echo MDBBS_UI::symbol($key); ?></div>
+            <div class="mdbbs-reel" data-mdbbs-reel="<?php echo (int) $i; ?>"><?php echo wp_kses(MDBBS_UI::symbol($key), MDBBS_UI::allowed_html()); ?></div>
         <?php endforeach; ?>
     </div>
 
-    <?php echo MDBBS_UI::form_open('spin', 'mdbbs-controls', 'data-mdbbs="form"'); ?>
+    <?php echo wp_kses(MDBBS_UI::form_open('spin', 'mdbbs-controls', ['data-mdbbs' => 'form']), MDBBS_UI::allowed_html()); ?>
         <label for="mdbbs-bet">Wager</label>
         <select id="mdbbs-bet" name="bet" data-mdbbs="bet">
             <?php foreach (MDBBS_Game::BETS as $amount) : ?>
@@ -61,7 +64,7 @@ if (!$can_spin) {
     </form>
     <p class="mdbbs-small mdbbs-dim mdbbs-keys">Press <kbd>Enter</kbd> or the space bar to pull. Your wager stays set until you change it.</p>
 
-    <div class="mdbbs-result" data-mdbbs="status" role="status" aria-live="polite"><?php echo esc_html($status); ?></div>
+    <div class="mdbbs-result" data-mdbbs="status" role="status" aria-live="polite"><?php echo esc_html($status_text); ?></div>
     <div class="mdbbs-extra" data-mdbbs="extra" aria-live="polite"></div>
 </div>
 

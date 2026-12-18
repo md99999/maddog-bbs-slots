@@ -47,11 +47,16 @@ class MDBBS_Admin {
             .mdbbs-admin .mdbbs-danger-zone{border:2px solid #d63638;border-left-width:6px}
             .mdbbs-admin .mdbbs-danger-zone>h2{color:#d63638;letter-spacing:.05em}
         ');
+        // Forms that ask before they submit carry their question in data-mdbbs-confirm, rather than
+        // in an inline onsubmit handler, so the markup holds no script and passes through wp_kses.
+        wp_add_inline_script('common', "document.addEventListener('submit',function(e){var f=e.target,"
+            . "m=f&&f.getAttribute?f.getAttribute('data-mdbbs-confirm'):null;if(m&&!window.confirm(m)){e.preventDefault();}},true);");
     }
 
     public static function render() {
         if (!current_user_can(self::CAP)) wp_die('Not allowed.');
-        $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : 'mdbbs_dashboard';
+        // Which screen to show; it only selects from SCREENS and changes nothing, so it needs no nonce.
+        $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : 'mdbbs_dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         if (!isset(self::SCREENS[$page])) $page = 'mdbbs_dashboard';
         echo '<div class="wrap mdbbs-admin"><h1>' . esc_html(MDBBS_GAME_NAME) . ' &mdash; ' . esc_html(self::SCREENS[$page][0]) . '</h1>';
         self::render_notices();
@@ -79,9 +84,14 @@ class MDBBS_Admin {
         <?php
     }
 
-    /** Opens an admin-post form for $action with its nonce. */
-    public static function form_open($action, $attrs = '') {
-        return '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" ' . $attrs . '>'
+    /**
+     * Opens an admin-post form for $action with its nonce. Echo it through
+     * wp_kses($html, MDBBS_UI::allowed_html()).
+     *
+     * @param array $attrs extra attributes, name => value; values are escaped, event handlers refused
+     */
+    public static function form_open($action, array $attrs = []) {
+        return '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"' . MDBBS_UI::attrs($attrs) . '>'
             . '<input type="hidden" name="action" value="mdbbs_' . esc_attr($action) . '">'
             . wp_nonce_field('mdbbs_admin_' . $action, '_mdbbsnonce', true, false);
     }
@@ -117,18 +127,27 @@ class MDBBS_Admin {
         exit;
     }
 
-    /** A posted field as a string; non-scalars are discarded so sanitisers get what they expect. */
+    /*
+     * The two readers below run only from the do_* handlers, which handle() calls after
+     * check_admin_referer() has verified the nonce and current_user_can() the capability. The
+     * sniff cannot follow that call, hence the NonceVerification ignores.
+     */
+
+    /**
+     * A posted field as plain text (tags, line breaks and stray whitespace removed); non-scalars
+     * are discarded so callers always get a string. Callers cast or check it further.
+     */
     private static function post($name, $default = '') {
-        if (!isset($_POST[$name]) || !is_scalar($_POST[$name])) return $default;
-        return wp_unslash((string) $_POST[$name]);
+        if (!isset($_POST[$name]) || !is_scalar($_POST[$name])) return $default; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        return sanitize_text_field(wp_unslash($_POST[$name])); // phpcs:ignore WordPress.Security.NonceVerification.Missing
     }
 
-    /** A posted array of settings, keys and values reduced to strings. */
+    /** A posted array of settings: keys through sanitize_key(), values as plain text. MDBBS_Settings clamps them. */
     private static function post_array($name) {
-        if (empty($_POST[$name]) || !is_array($_POST[$name])) return [];
+        if (empty($_POST[$name]) || !is_array($_POST[$name])) return []; // phpcs:ignore WordPress.Security.NonceVerification.Missing
         $out = [];
-        foreach (wp_unslash($_POST[$name]) as $key => $value) {
-            if (is_scalar($value)) $out[sanitize_key($key)] = (string) $value;
+        foreach (wp_unslash($_POST[$name]) as $key => $value) { // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each key and value is sanitized on the next line.
+            if (is_scalar($value)) $out[sanitize_key($key)] = sanitize_text_field((string) $value);
         }
         return $out;
     }
@@ -168,7 +187,7 @@ class MDBBS_Admin {
         if ($location) {
             $menu = wp_get_nav_menu_object(MDBBS_GAME_NAME);
             $menu_id = $menu ? $menu->term_id : wp_create_nav_menu(MDBBS_GAME_NAME);
-            if (is_wp_error($menu_id)) throw new MDBBS_Exception('Could not create the menu: ' . $menu_id->get_error_message());
+            if (is_wp_error($menu_id)) throw new MDBBS_Exception('Could not create the menu: ' . $menu_id->get_error_message()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- MDBBS_Exception messages are escaped where they are shown (esc_html in notices and flashes, textContent in the browser).
             $home_item = 0;
             foreach ((array) wp_get_nav_menu_items($menu_id) as $item) {
                 if ($item && $item->object === 'page' && (int) $item->object_id === (int) $ids['home']) $home_item = (int) $item->db_id;
@@ -178,7 +197,7 @@ class MDBBS_Admin {
                 'menu-item-object-id' => $ids['home'], 'menu-item-type' => 'post_type',
                 'menu-item-status' => 'publish', 'menu-item-parent-id' => 0, 'menu-item-position' => 1,
             ]);
-            if (is_wp_error($item_id)) throw new MDBBS_Exception('Could not add the menu item: ' . $item_id->get_error_message());
+            if (is_wp_error($item_id)) throw new MDBBS_Exception('Could not add the menu item: ' . $item_id->get_error_message()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- MDBBS_Exception messages are escaped where they are shown (esc_html in notices and flashes, textContent in the browser).
 
             if ($location === 'block_header') {
                 self::build_block_navigation($ids);
@@ -217,7 +236,7 @@ class MDBBS_Admin {
         } else {
             $result = wp_insert_post($post, true);
         }
-        if (is_wp_error($result)) throw new MDBBS_Exception('Could not create the block navigation menu: ' . $result->get_error_message());
+        if (is_wp_error($result)) throw new MDBBS_Exception('Could not create the block navigation menu: ' . $result->get_error_message()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- MDBBS_Exception messages are escaped where they are shown (esc_html in notices and flashes, textContent in the browser).
         update_option('mdbbs_nav_post_id', (int) $result, false);
     }
 
@@ -241,6 +260,7 @@ class MDBBS_Admin {
         $spins = max(0, min(1000, (int) self::post('spins_left')));
         // Ranks only go up: an edit can earn a higher one, never take one away.
         $level = max((int) $p->rank_level, MDBBS_Game::rank_for(max((int) $p->peak_bankroll, $bankroll), $days));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $saved = $wpdb->update(MDBBS_DB::t('players'), [
             'bankroll'    => $bankroll,
             'spins_left'  => $spins,
@@ -282,7 +302,7 @@ class MDBBS_Admin {
     /** The resets in the DANGER SECTION need the warning box ticked and $word typed exactly. */
     private static function confirm($word, $what) {
         if (!self::post('confirm_warning') || trim(self::post('confirm_text')) !== $word) {
-            throw new MDBBS_Exception(sprintf('%s cancelled: tick the warning box and type %s to confirm.', $what, $word));
+            throw new MDBBS_Exception(sprintf('%s cancelled: tick the warning box and type %s to confirm.', $what, $word)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- MDBBS_Exception messages are escaped where they are shown (esc_html in notices and flashes, textContent in the browser).
         }
     }
 
@@ -292,11 +312,12 @@ class MDBBS_Admin {
         self::confirm('SCORES', 'Score reset');
         $s = MDBBS_Settings::all();
         $today = MDBBS_Game::today();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $count = (int) $wpdb->query($wpdb->prepare(
-            'UPDATE ' . MDBBS_DB::t('players') . ' SET bankroll = %d, peak_bankroll = %d, spins_left = %d, spins_date = %s, topup_date = %s,
+            'UPDATE %i SET bankroll = %d, peak_bankroll = %d, spins_left = %d, spins_date = %s, topup_date = %s,
                 bailout_date = NULL, started_date = NULL, finished_date = NULL, last_bet = %d, today_spins = 0, today_won = 0, total_spins = 0, total_wins = 0, total_won = 0,
                 biggest_win = 0, current_streak = 0, best_streak = 0, jackpots_won = 0',
-            $s['starting_bankroll'], $s['starting_bankroll'], $s['turns_per_day'], $today, $today, MDBBS_Game::min_bet()
+            MDBBS_DB::t('players'), $s['starting_bankroll'], $s['starting_bankroll'], $s['turns_per_day'], $today, $today, MDBBS_Game::min_bet()
         ));
         MDBBS_Log::news('season', sprintf('A new season begins! Every player starts again with %s credits. The Hall of Fame remembers the last one.',
             MDBBS_Game::fmt($s['starting_bankroll'])));
@@ -311,9 +332,11 @@ class MDBBS_Admin {
         self::confirm('NEW GAME', 'Game reset');
         // The admin log is kept: a reset must not erase the record of what was done before it.
         foreach (['players', 'jackpots', 'records', 'monthly', 'news'] as $table) {
-            $wpdb->query('DELETE FROM ' . MDBBS_DB::t($table));
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+            $wpdb->query($wpdb->prepare('DELETE FROM %i', MDBBS_DB::t($table)));
         }
         MDBBS_Installer::seed_state();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->update(MDBBS_DB::t('state'), ['state_value' => MDBBS_Settings::get('jackpot_seed'), 'updated_at' => current_time('mysql')], ['state_key' => 'jackpot']);
         delete_option('mdbbs_last_daily');
         MDBBS_Log::admin('reset', 'Game reset to new: all players, scores, records and news deleted. The admin log was kept.');
@@ -325,6 +348,7 @@ class MDBBS_Admin {
         self::confirm('RESET', 'Jackpot reset');
         $seed = MDBBS_Settings::get('jackpot_seed');
         MDBBS_Installer::seed_state();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->update(MDBBS_DB::t('state'), ['state_value' => $seed, 'updated_at' => current_time('mysql')], ['state_key' => 'jackpot']);
         MDBBS_Log::admin('jackpot', 'Progressive reset to ' . $seed . '.');
         self::notice('success', 'The progressive jackpot has been reset to ' . MDBBS_Game::fmt($seed) . '.');

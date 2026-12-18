@@ -1,0 +1,28 @@
+{
+    "name": "md99999/maddog-bbs-slots",
+    "description": "Development tooling for the MadDog BBS Slots WordPress plugin. Not shipped in the plugin zip.",
+    "type": "project",
+    "license": "GPL-2.0-or-later",
+    "require-dev": {
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.2",
+        "phpcompatibility/phpcompatibility-wp": "^2.1.8",
+        "phpunit/phpunit": "^9.6",
+        "squizlabs/php_codesniffer": "^3.13.5",
+        "wp-coding-standards/wpcs": "^3.4.1"
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "sort-packages": true,
+        "platform-check": false,
+        "platform": {
+            "php": "8.0.30"
+        }
+    },
+    "scripts": {
+        "lint": "phpcs",
+        "lint:security": "phpcs --standard=phpcs-security.xml.dist",
+        "test": "phpunit"
+    }
+}

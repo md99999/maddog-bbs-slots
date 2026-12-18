@@ -1,5 +1,8 @@
 <?php
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 // Keep the job on midnight in the site's timezone, even if that was changed before this version.
 if (!MDBBS_Maintenance::next_run() || MDBBS_Maintenance::off_midnight()) MDBBS_Maintenance::reschedule();
 $next = MDBBS_Maintenance::next_run();
@@ -26,7 +29,7 @@ $cmd = function ($command) {
             <td>Gives every player the day's spins, tops every bankroll under <?php echo esc_html($floor); ?> up to <?php echo esc_html($floor); ?>, and purges old news.</td>
             <td><?php echo esc_html(get_option('mdbbs_last_daily', 'never')); ?></td>
             <td><?php echo esc_html($next); ?></td>
-            <td><?php echo MDBBS_Admin::form_open('run_maintenance'); ?><button class="button">Run now</button></form></td>
+            <td><?php echo wp_kses(MDBBS_Admin::form_open('run_maintenance'), MDBBS_UI::allowed_html()); ?><button class="button">Run now</button></form></td>
         </tr>
     </tbody>
 </table>

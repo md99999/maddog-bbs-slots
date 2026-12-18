@@ -12,7 +12,9 @@ if (!defined('ABSPATH')) exit;
 class MDBBS_Actions {
 
     public static function handle() {
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_POST['mdbbs_action']) || !is_user_logged_in()) return;
+        $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper(sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD']))) : '';
+        // Only notices that this is one of ours; the nonce is checked below before anything is done.
+        if ($method !== 'POST' || empty($_POST['mdbbs_action']) || !is_user_logged_in()) return; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
         $return = self::field('mdbbs_return');
         $redirect = $return ? wp_validate_redirect($return, MDBBS_UI::url('play')) : MDBBS_UI::url('play');
@@ -85,7 +87,7 @@ class MDBBS_Actions {
         try {
             MDBBS_Log::admin('error', sprintf('%s during %s: %s', get_class($e), sanitize_key($where), $e->getMessage()));
         } catch (Throwable $ignored) {
-            error_log('[' . MDBBS_GAME_NAME . '] ' . get_class($e) . ' during ' . sanitize_key($where) . ': ' . $e->getMessage());
+            error_log('[' . MDBBS_GAME_NAME . '] ' . get_class($e) . ' during ' . sanitize_key($where) . ': ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- last resort when the plugin's own log cannot be written; goes to the server's PHP error log.
         }
     }
 
@@ -108,7 +110,10 @@ class MDBBS_Actions {
      * is expected, say) is discarded, so the sanitisers always get the type they expect.
      */
     private static function field($name, $default = '') {
-        if (!isset($_POST[$name]) || !is_scalar($_POST[$name])) return $default;
-        return wp_unslash((string) $_POST[$name]);
+        // Reads only: handle() verifies the nonce (and ajax_spin() check_ajax_referer()) before any field is acted on.
+        if (!isset($_POST[$name]) || !is_scalar($_POST[$name])) return $default; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        // The return address is a URL, and sanitize_text_field() would strip its %-encoded characters.
+        if ($name === 'mdbbs_return') return esc_url_raw(wp_unslash($_POST[$name])); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        return sanitize_text_field(wp_unslash($_POST[$name])); // phpcs:ignore WordPress.Security.NonceVerification.Missing
     }
 }

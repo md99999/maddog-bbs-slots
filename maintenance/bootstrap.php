@@ -12,50 +12,74 @@
  * PHP's __DIR__ is the link's target, so walking up from there could land on a wp-load.php that
  * has nothing to do with this site; the walk starts from the path as typed instead, and insists
  * on a complete WordPress install (wp-load.php, wp-settings.php and wp-includes/version.php).
+ *
+ * This file only declares a class, so requesting it over the web runs nothing. The one entry
+ * point, daily_maintenance.php, refuses to run anywhere but the command line.
  */
-if (PHP_SAPI !== 'cli') exit("CLI only.\n");
-
-$mdbbs_wp_path = function () {
-    global $argv;
-    foreach (array_slice((array) $argv, 1) as $arg) {
-        if (strpos($arg, '--wp-path=') === 0) return substr($arg, 10);
+class MDBBS_CLI_Bootstrap {
+    /** The WordPress folder named by --wp-path= or MDBBS_WP_PATH (or the old WPBBS_WP_PATH); '' if none. */
+    public static function given_path(array $argv) {
+        foreach (array_slice($argv, 1) as $arg) {
+            if (is_string($arg) && strpos($arg, '--wp-path=') === 0) return substr($arg, 10);
+        }
+        $env = getenv('MDBBS_WP_PATH');
+        // WPBBS_WP_PATH is the name from before the rename to Maddog BBS Slots; it still works.
+        if ($env === false || $env === '') $env = getenv('WPBBS_WP_PATH');
+        return $env !== false ? (string) $env : '';
     }
-    $env = getenv('MDBBS_WP_PATH');
-    // WPBBS_WP_PATH is the name from before the rename to Maddog BBS Slots; it still works.
-    if ($env === false || $env === '') $env = getenv('WPBBS_WP_PATH');
-    return $env !== false ? $env : '';
-};
 
-$mdbbs_is_wp = function ($dir) {
-    return is_file($dir . '/wp-load.php') && is_file($dir . '/wp-settings.php') && is_file($dir . '/wp-includes/version.php');
-};
+    /** Whether $dir holds a complete WordPress install, not just a stray wp-load.php. */
+    public static function is_wordpress($dir) {
+        return is_file($dir . '/wp-load.php') && is_file($dir . '/wp-settings.php') && is_file($dir . '/wp-includes/version.php');
+    }
 
-$dir = '';
-$given = $mdbbs_wp_path();
-if ($given !== '') {
-    $dir = realpath($given);
-    if ($dir === false || !$mdbbs_is_wp($dir)) {
-        fwrite(STDERR, "No WordPress install found at $given (looked for wp-load.php, wp-settings.php and wp-includes/).\n");
+    /**
+     * The WordPress folder to load.
+     *
+     * @param array  $argv   the script's arguments
+     * @param string $script the script's path as it was typed (not resolved through symlinks)
+     * @param string $cwd    the working directory, for a relative $script
+     * @return string the folder, or '' if none was found
+     * @throws RuntimeException when an explicitly given path is not a WordPress install
+     */
+    public static function find(array $argv, $script, $cwd) {
+        $given = self::given_path($argv);
+        if ($given !== '') {
+            $dir = realpath($given);
+            if ($dir === false || !self::is_wordpress($dir)) {
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a CLI message for STDERR, not HTML.
+                throw new RuntimeException("No WordPress install found at $given (looked for wp-load.php, wp-settings.php and wp-includes/).");
+            }
+            return $dir;
+        }
+        $start = (string) $script;
+        if ($start === '') return '';
+        if ($start[0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\/]#', $start)) $start = $cwd . '/' . $start;
+        $walk = dirname($start);
+        while ($walk !== dirname($walk) && !self::is_wordpress($walk)) {
+            $walk = dirname($walk);
+        }
+        return self::is_wordpress($walk) ? $walk : '';
+    }
+
+    /** Loads WordPress and checks the plugin is active, or writes the reason to STDERR and exits 1. */
+    public static function load(array $argv, $fallback_script) {
+        $script = isset($argv[0]) && $argv[0] !== '' ? $argv[0] : $fallback_script;
+        try {
+            $dir = self::find($argv, $script, (string) getcwd());
+        } catch (RuntimeException $e) {
+            self::fail($e->getMessage());
+        }
+        if ($dir === '') {
+            self::fail('Could not locate WordPress. Run with --wp-path=/path/to/wordpress (the folder holding wp-load.php).');
+        }
+        require_once $dir . '/wp-load.php';
+        if (!class_exists('MDBBS_Maintenance')) self::fail('The Maddog BBS Slots plugin is not active.');
+    }
+
+    private static function fail($message) {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- a CLI error message on STDERR; WordPress is not loaded yet.
+        fwrite(STDERR, $message . "\n");
         exit(1);
     }
-} else {
-    // The script's path as it was typed, not resolved through symlinks.
-    $start = isset($argv[0]) && $argv[0] !== '' ? $argv[0] : __FILE__;
-    if ($start[0] !== '/' && !preg_match('#^[A-Za-z]:[\\\\/]#', $start)) $start = getcwd() . '/' . $start;
-    $walk = dirname($start);
-    while ($walk !== dirname($walk) && !$mdbbs_is_wp($walk)) {
-        $walk = dirname($walk);
-    }
-    if ($mdbbs_is_wp($walk)) $dir = $walk;
-}
-
-if ($dir === '') {
-    fwrite(STDERR, "Could not locate WordPress. Run with --wp-path=/path/to/wordpress (the folder holding wp-load.php).\n");
-    exit(1);
-}
-unset($mdbbs_wp_path, $mdbbs_is_wp, $given, $start, $walk);
-require_once $dir . '/wp-load.php';
-if (!class_exists('MDBBS_Maintenance')) {
-    fwrite(STDERR, "The Maddog BBS Slots plugin is not active.\n");
-    exit(1);
 }

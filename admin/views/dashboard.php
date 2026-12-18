@@ -1,11 +1,17 @@
 <?php
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 global $wpdb;
-$players = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . MDBBS_DB::t('players'));
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+$players = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', MDBBS_DB::t('players')));
 $today = count(MDBBS_Player::played_today(1000));
-$jackpots = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . MDBBS_DB::t('jackpots'));
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+$jackpots = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', MDBBS_DB::t('jackpots')));
 $ids = get_option('mdbbs_page_ids', []);
-$log = $wpdb->get_results('SELECT * FROM ' . MDBBS_DB::t('admin_log') . ' ORDER BY id DESC LIMIT 15');
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+$log = $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY id DESC LIMIT %d', MDBBS_DB::t('admin_log'), 15));
 $locations = get_registered_nav_menus();
 ?>
 <div class="mdbbs-cards">
@@ -39,17 +45,17 @@ $locations = get_registered_nav_menus();
         <thead><tr><th>Page</th><th>Shortcode</th><th>Status</th></tr></thead>
         <tbody>
         <?php foreach (MDBBS_UI::PAGES as $key => $def) :
-            $id = !empty($ids[$key]) ? (int) $ids[$key] : 0;
-            if (!$id) {
+            $page_id = !empty($ids[$key]) ? (int) $ids[$key] : 0;
+            if (!$page_id) {
                 $found = get_page_by_path($def[1]);
-                $id = $found ? (int) $found->ID : 0;
+                $page_id = $found ? (int) $found->ID : 0;
             }
-            $status = $id ? get_post_status($id) : false; ?>
+            $page_status = $page_id ? get_post_status($page_id) : false; ?>
             <tr>
                 <td><?php echo esc_html($def[0]); ?></td>
                 <td><code>[<?php echo esc_html($def[2]); ?>]</code></td>
-                <td><?php if ($status === 'publish') : ?>
-                        <a href="<?php echo esc_url(get_permalink($id)); ?>" target="_blank" rel="noopener">View</a>
+                <td><?php if ($page_status === 'publish') : ?>
+                        <a href="<?php echo esc_url(get_permalink($page_id)); ?>" target="_blank" rel="noopener">View</a>
                     <?php else : ?>
                         <em>missing</em>
                     <?php endif; ?></td>
@@ -57,7 +63,7 @@ $locations = get_registered_nav_menus();
         <?php endforeach; ?>
         </tbody>
     </table>
-    <?php echo MDBBS_Admin::form_open('setup_pages'); ?>
+    <?php echo wp_kses(MDBBS_Admin::form_open('setup_pages'), MDBBS_UI::allowed_html()); ?>
         <p>Creates any missing pages, each holding its shortcode. Pages that already exist with these slugs are kept and renamed
             to the "Maddog BBS Slots - ..." titles.</p>
         <p><label for="mdbbs-menu-location">Add the "<?php echo esc_html(MDBBS_GAME_NAME); ?>" home page to a menu:</label>

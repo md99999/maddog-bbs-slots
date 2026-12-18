@@ -13,6 +13,9 @@
  * @var bool        $compact whether this is the compact widget
  */
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 
 $jackpot = MDBBS_Game::jackpot();
 
@@ -42,8 +45,9 @@ endif;
 
 $limit = MDBBS_Shortcodes::limit(40, 200);
 global $wpdb;
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
 $news = $wpdb->get_results($wpdb->prepare(
-    'SELECT * FROM ' . MDBBS_DB::t('news') . ' ORDER BY created_at DESC, id DESC LIMIT %d', $limit
+    'SELECT * FROM %i ORDER BY created_at DESC, id DESC LIMIT %d', MDBBS_DB::t('news'), $limit
 ));
 $today = MDBBS_Player::played_today(50);
 $top = MDBBS_Player::top(20);
@@ -128,5 +132,5 @@ $labels = [
         </div>
     <?php endif; ?>
     <p class="mdbbs-small mdbbs-dim">News is kept for <?php echo (int) MDBBS_Settings::get('news_retention_days'); ?> days.</p>
-    <?php if (!is_user_logged_in()) echo MDBBS_UI::sign_in_buttons(); ?>
+    <?php if (!is_user_logged_in()) echo wp_kses(MDBBS_UI::sign_in_buttons(), MDBBS_UI::allowed_html()); ?>
 </div>

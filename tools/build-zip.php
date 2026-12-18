@@ -23,11 +23,22 @@ $root = dirname(__DIR__);
 $slug = 'maddog-bbs-slots';
 
 /** Anything that is not part of the plugin: repository metadata, this script, build output. */
-$skip_dirs  = ['.git', '.github', '.idea', '.vscode', 'node_modules', 'vendor', 'tools'];
+$skip_dirs  = ['.git', '.github', '.idea', '.vscode', 'node_modules', 'vendor', 'tools', 'tests', 'tmp-build'];
 $skip_files = ['.gitignore', '.gitattributes', '.DS_Store', 'Thumbs.db', 'desktop.ini'];
 $skip_exts  = ['zip', 'log', 'swp', 'bak', 'orig', 'rej'];
-/** Repository documents that are not part of the plugin, by path from the plugin folder. */
-$skip_paths = ['docs/SETUP-BBS-ON-WORDPRESS.md'];
+/** Repository documents and dev tooling that are not part of the plugin, by path from the plugin folder. */
+$skip_paths = [
+    'docs/SETUP-BBS-ON-WORDPRESS.md',
+    'composer.json',
+    'composer.lock',
+    'phpcs.xml.dist',
+    'phpcs-security.xml.dist',
+    'phpunit.xml.dist',
+    '.phpunit.result.cache',
+    // Only for installs from a git clone, which carry files a release does not. WordPress.org's
+    // Plugin Check refuses hidden files in a plugin, and a release has nothing for it to protect.
+    '.htaccess',
+];
 
 $version = 'unknown';
 $header = (string) file_get_contents($root . '/' . $slug . '.php');

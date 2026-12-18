@@ -1,0 +1,234 @@
+# Continuous integration for the plugin.
+#
+#   lint          php -l on every PHP file, on each PHP version the plugin supports. Blocking.
+#   phpcs         WordPress Coding Standards. The security ruleset blocks; the full (style)
+#                 ruleset is report-only.
+#   tests         PHPUnit against a real MySQL database, plus tools/test-spin.php. Blocking.
+#   plugin-check  WordPress.org Plugin Check against the built release zip. Blocking.
+#
+# A report-only job always passes and puts its findings in the job summary and in annotations.
+# Its REPORT_ONLY setting says which it is.
+#
+# Hardening: read-only token, third-party actions pinned to full commit SHAs, no
+# pull_request_target, checkout credentials not persisted, locked Composer dependencies.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: PHP lint (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # From "Requires PHP: 8.0" in maddog-bbs-slots.php up to the newest release.
+        php: ['8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+
+      - name: Syntax check every PHP file
+        run: |
+          set -euo pipefail
+          failed=0
+          # stdin is closed for php: "php -l -- file" on PHP 8.3+ reads the script from stdin, which
+          # here is the file list, and waits for ever once that is used up.
+          while IFS= read -r -d '' file; do
+            if ! out=$(php -l "$file" 2>&1 < /dev/null); then
+              echo "::error file=${file#./}::${out//$'\n'/ }"
+              failed=1
+            fi
+          done < <(find . -type f -name '*.php' -not -path './vendor/*' -not -path './.git/*' -print0)
+          exit "$failed"
+
+  phpcs:
+    name: PHPCS (${{ matrix.ruleset.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        ruleset:
+          - name: security
+            file: phpcs-security.xml.dist
+            report_only: 'false'
+          - name: full WPCS
+            file: phpcs.xml.dist
+            report_only: 'true'
+    env:
+      REPORT_ONLY: ${{ matrix.ruleset.report_only }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2, cs2pr
+
+      - name: Install locked dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Audit dev dependencies for known vulnerabilities
+        run: composer audit --no-interaction --locked
+
+      - name: Run PHPCS
+        id: phpcs
+        env:
+          RULESET: ${{ matrix.ruleset.file }}
+          RULESET_NAME: ${{ matrix.ruleset.name }}
+        run: |
+          set +e
+          vendor/bin/phpcs --standard="$RULESET" --report-full=phpcs-full.txt \
+            --report-source=phpcs-source.txt --report-checkstyle=phpcs.xml -q
+          status=$?
+          set -e
+          {
+            echo "## PHPCS: $RULESET_NAME"
+            echo
+            echo '```'
+            cat phpcs-source.txt 2>/dev/null || echo "No findings."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Annotations on the PR diff; cs2pr keeps its own exit code out of the result.
+          if [ -s phpcs.xml ]; then cs2pr --graceful-warnings phpcs.xml || true; fi
+          if [ "$status" -ne 0 ] && [ "$REPORT_ONLY" != 'true' ]; then exit "$status"; fi
+          exit 0
+
+      - name: Upload PHPCS report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phpcs-${{ matrix.ruleset.name == 'security' && 'security' || 'full' }}
+          path: |
+            phpcs-full.txt
+            phpcs-source.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tests:
+    name: Tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.0', '8.3', '8.5']
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: wp
+          MYSQL_USER: wp
+          MYSQL_PASSWORD: wp
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      MDBBS_TEST_DB_HOST: 127.0.0.1
+      MDBBS_TEST_DB_PORT: '3306'
+      MDBBS_TEST_DB_NAME: wp
+      MDBBS_TEST_DB_USER: wp
+      MDBBS_TEST_DB_PASS: wp
+      # The database tests fail rather than skip when the database cannot be reached.
+      MDBBS_TEST_DB_REQUIRED: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+          extensions: mysqli, zip, dom
+
+      - name: Install locked dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit
+
+      - name: Spin transaction test
+        run: php tools/test-spin.php
+
+  plugin-check:
+    name: Plugin Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REPORT_ONLY: 'false'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: none
+          extensions: zip
+
+      # Check exactly what ships: the zip from the same script used for releases, unpacked
+      # into its own folder so the repo's dev files (composer, phpcs, tools) are not scanned.
+      - name: Build and unpack the release zip
+        run: |
+          set -euo pipefail
+          mkdir -p tmp-build
+          php tools/build-zip.php "$RUNNER_TEMP/maddog-bbs-slots.zip"
+          unzip -q "$RUNNER_TEMP/maddog-bbs-slots.zip" -d tmp-build
+          test -f tmp-build/maddog-bbs-slots/maddog-bbs-slots.php
+
+      - name: Run Plugin Check
+        id: plugin-check
+        continue-on-error: ${{ env.REPORT_ONLY == 'true' }}
+        uses: WordPress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
+        with:
+          build-dir: ./tmp-build/maddog-bbs-slots
+          slug: maddog-bbs-slots
+          # Deliberate: the Update URI header stops WordPress offering a WordPress.org plugin that
+          # happens to share this folder name as an "update". The rule is for WordPress.org-hosted
+          # plugins, which this is not. tests/PackagingTest.php keeps the header and this line in step.
+          ignore-codes: plugin_updater_detected
+
+      - name: Note report-only result
+        if: steps.plugin-check.outcome == 'failure' && env.REPORT_ONLY == 'true'
+        run: |
+          echo "::warning::Plugin Check reported problems (report-only, not blocking). See the annotations above."
+          echo "Plugin Check reported problems. It is report-only for now, so this run still passes." >> "$GITHUB_STEP_SUMMARY"

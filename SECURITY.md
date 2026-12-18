@@ -46,9 +46,15 @@ flawless: it is what to check, and where a mistake would most likely be.
 - **The server decides every spin** with `random_int()`. The browser only animates the result it is
   sent, so nothing a player sends can choose the symbols or the score.
 - **Posted fields are read through one helper** that discards anything which is not a scalar.
-- **Every SQL statement with a variable in it uses `$wpdb->prepare()`** with placeholders. Values
-  are never concatenated into SQL; table names come from a fixed list.
+- **Every SQL statement goes through `$wpdb->prepare()`**, table names included: they come from a
+  fixed list and are passed as `%i` identifiers, so they are quoted too. Values are never
+  concatenated into SQL. The tests run every query path against a table prefix MySQL only accepts
+  quoted, so a table name concatenated in by mistake fails the build.
+- **Posted fields are sanitized where they are read**, and every handler runs only after its nonce
+  and capability checks.
 - **Output is escaped at the point of printing** with `esc_html()`, `esc_attr()` or `esc_url()`. The
+  plugin's own HTML helpers are echoed through `wp_kses()` with an allowlist that has no script,
+  style or event-handler attributes. The
   JavaScript builds the reels with `textContent`, never `innerHTML`.
 - **No file paths come from user input.** The only dynamic `include` statements use keys from fixed
   lists of pages and admin screens, so directory traversal and file inclusion have nothing to act on.

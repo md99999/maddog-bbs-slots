@@ -105,11 +105,53 @@ class MDBBS_UI {
     }
 
     /**
+     * The tags and attributes the plugin's own HTML helpers produce (symbol(), status_bar(), nav(),
+     * footer(), sign_in_buttons(), render_flashes(), form_open() and MDBBS_Admin::form_open()).
+     *
+     * Those helpers escape every value they put in, and their output is echoed through
+     * wp_kses($html, MDBBS_UI::allowed_html()) as well, so anything outside this list (a script,
+     * an event handler, a javascript: URL) is stripped at the point of output even if a helper
+     * is ever changed carelessly. tests/ checks that every helper's markup fits this list.
+     */
+    public static function allowed_html() {
+        $aria = ['class' => true, 'id' => true, 'role' => true, 'aria-label' => true, 'aria-hidden' => true,
+                 'aria-current' => true, 'data-*' => true];
+        return [
+            'div'    => $aria,
+            'span'   => $aria,
+            'p'      => $aria,
+            'nav'    => $aria,
+            'strong' => [],
+            'br'     => [],
+            'a'      => $aria + ['href' => true, 'target' => true, 'rel' => true],
+            'form'   => $aria + ['method' => true, 'action' => true],
+            'input'  => ['type' => true, 'name' => true, 'value' => true, 'id' => true, 'class' => true],
+        ];
+    }
+
+    /**
+     * HTML attributes from a name => value array, each name checked and each value escaped.
+     * Names that are not plain attribute names (letters, digits, dashes) are dropped, so an
+     * attribute string can never be smuggled in through a name.
+     */
+    public static function attrs(array $attrs) {
+        $out = '';
+        foreach ($attrs as $name => $value) {
+            $name = strtolower((string) $name);
+            if (!preg_match('/^[a-z][a-z0-9-]*$/', $name) || strpos($name, 'on') === 0) continue;
+            $out .= ' ' . $name . '="' . esc_attr((string) $value) . '"';
+        }
+        return $out;
+    }
+
+    /**
      * Opens a POST form for a game action; close it with </form>.
      * The form carries the page it was submitted from, so the player comes back to it.
+     *
+     * @param array $attrs extra attributes, name => value; values are escaped, event handlers refused
      */
-    public static function form_open($action, $class = '', $attrs = '') {
-        return '<form method="post" class="mdbbs-form ' . esc_attr($class) . '" ' . $attrs . '>'
+    public static function form_open($action, $class = '', array $attrs = []) {
+        return '<form method="post" class="mdbbs-form ' . esc_attr($class) . '"' . self::attrs($attrs) . '>'
             . '<input type="hidden" name="mdbbs_action" value="' . esc_attr($action) . '">'
             . '<input type="hidden" name="mdbbs_return" value="' . esc_url(self::current_url()) . '">'
             . wp_nonce_field('mdbbs_action', 'mdbbs_nonce', true, false);

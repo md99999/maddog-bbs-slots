@@ -1,7 +1,11 @@
 <?php
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 global $wpdb;
-$players = $wpdb->get_results('SELECT * FROM ' . MDBBS_DB::t('players') . ' ORDER BY bankroll DESC, player_name ASC');
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+$players = $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY bankroll DESC, player_name ASC', MDBBS_DB::t('players')));
 ?>
 <p>To remove a player who has left the game, or who asks for their data to be deleted, use <strong>Delete</strong>. Their player
     row, monthly history and news are deleted; Hall of Fame records and jackpot wins they held stay on the board as
@@ -22,7 +26,7 @@ $players = $wpdb->get_results('SELECT * FROM ' . MDBBS_DB::t('players') . ' ORDE
             <td><?php echo esc_html(MDBBS_Game::fmt($pl->biggest_win)); ?></td>
             <td><?php echo esc_html($pl->last_played ?: 'never'); ?></td>
             <td>
-                <?php echo MDBBS_Admin::form_open('player_update'); ?>
+                <?php echo wp_kses(MDBBS_Admin::form_open('player_update'), MDBBS_UI::allowed_html()); ?>
                     <input type="hidden" name="player_id" value="<?php echo (int) $pl->id; ?>">
                     <input type="number" name="bankroll" value="<?php echo (int) $pl->bankroll; ?>" class="small-text" min="0" max="<?php echo (int) MDBBS_Game::MAX_SCORE; ?>" title="Score (bankroll)" aria-label="Score">
                     <input type="number" name="spins_left" value="<?php echo (int) $pl->spins_left; ?>" class="small-text" min="0" max="1000" title="Spins left today" aria-label="Spins left">
@@ -31,7 +35,7 @@ $players = $wpdb->get_results('SELECT * FROM ' . MDBBS_DB::t('players') . ' ORDE
                 </form>
             </td>
             <td>
-                <?php echo MDBBS_Admin::form_open('player_delete', 'onsubmit="return confirm(\'Delete this player permanently?\')"'); ?>
+                <?php echo wp_kses(MDBBS_Admin::form_open('player_delete', ['data-mdbbs-confirm' => 'Delete this player permanently?']), MDBBS_UI::allowed_html()); ?>
                     <input type="hidden" name="player_id" value="<?php echo (int) $pl->id; ?>">
                     <label><input type="checkbox" name="confirm_delete" value="1" required> confirm</label>
                     <button class="button button-small button-link-delete">Delete</button>

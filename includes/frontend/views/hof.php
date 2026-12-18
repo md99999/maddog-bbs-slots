@@ -12,6 +12,9 @@
  * @var bool        $compact whether this is the compact widget
  */
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 
 $jackpot = MDBBS_Records::biggest_jackpot();
 $spin = MDBBS_Records::get(MDBBS_Records::BIGGEST_SPIN);
@@ -38,8 +41,8 @@ if ($compact) :
              width="400" height="400" alt="<?php echo esc_attr(MDBBS_GAME_NAME); ?>!">
         <h3>Hall of Fame</h3>
         <ul class="mdbbs-records">
-            <?php foreach ($records as $title => $r) : ?>
-                <li class="mdbbs-small"><span class="mdbbs-label"><?php echo esc_html($title); ?></span><br>
+            <?php foreach ($records as $record_title => $r) : ?>
+                <li class="mdbbs-small"><span class="mdbbs-label"><?php echo esc_html($record_title); ?></span><br>
                     <?php if ($r) : ?>
                         <?php echo esc_html($r[0]); ?> <span class="mdbbs-gold"><?php echo esc_html($r[1]); ?></span>
                     <?php else : ?>
@@ -76,9 +79,9 @@ $leaders = MDBBS_Records::monthly_leaders(12);
     <table class="mdbbs-table">
         <thead><tr><th>Record</th><th>Player</th><th>Score</th><th></th></tr></thead>
         <tbody>
-        <?php foreach ($records as $title => $r) : ?>
+        <?php foreach ($records as $record_title => $r) : ?>
             <tr>
-                <td><?php echo esc_html($title); ?></td>
+                <td><?php echo esc_html($record_title); ?></td>
                 <?php if ($r) : ?>
                     <td><strong><?php echo esc_html($r[0]); ?></strong></td>
                     <td class="mdbbs-gold"><?php echo esc_html($r[1]); ?></td>
@@ -183,5 +186,5 @@ $leaders = MDBBS_Records::monthly_leaders(12);
         </table>
         </div>
     <?php endif; ?>
-    <?php if (!is_user_logged_in()) echo MDBBS_UI::sign_in_buttons(); ?>
+    <?php if (!is_user_logged_in()) echo wp_kses(MDBBS_UI::sign_in_buttons(), MDBBS_UI::allowed_html()); ?>
 </div>
