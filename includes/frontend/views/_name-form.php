@@ -3,6 +3,9 @@
  * Choosing a player name: shown first on the home and play pages to a signed-in user who has none.
  */
 if (!defined('ABSPATH')) exit;
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 ?>
 <div class="mdbbs-panel mdbbs-name-panel">
     <h2>Choose your player name</h2>
@@ -11,7 +14,7 @@ if (!defined('ABSPATH')) exit;
     <?php else : ?>
         <p>Your player name is how you appear on the scores, in the Gazette and in the Hall of Fame. It stays with you for good,
             so choose carefully. You start with <strong><?php echo esc_html(MDBBS_Game::fmt(MDBBS_Settings::get('starting_bankroll'))); ?></strong> credits.</p>
-        <?php echo MDBBS_UI::form_open('register', 'mdbbs-stack'); ?>
+        <?php echo wp_kses(MDBBS_UI::form_open('register', 'mdbbs-stack'), MDBBS_UI::allowed_html()); ?>
             <label for="mdbbs-player-name">Player name
                 <input type="text" id="mdbbs-player-name" name="player_name" required autocomplete="nickname"
                        minlength="<?php echo (int) MDBBS_Player::NAME_MIN; ?>" maxlength="<?php echo (int) MDBBS_Player::NAME_MAX; ?>"

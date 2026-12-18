@@ -92,6 +92,7 @@ class MDBBS_Log {
     /** A public Gazette item. */
     public static function news($type, $message, $player_id = 0) {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->insert(MDBBS_DB::t('news'), [
             'event_type' => substr(sanitize_key($type), 0, 20),
             'player_id'  => (int) $player_id,
@@ -103,6 +104,7 @@ class MDBBS_Log {
     /** Administrative audit log. */
     public static function admin($type, $message) {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->insert(MDBBS_DB::t('admin_log'), [
             'event_type' => substr(sanitize_key($type), 0, 20),
             'message'    => mb_substr($message, 0, 255),
@@ -201,8 +203,9 @@ class MDBBS_Game {
     /** The current progressive jackpot. */
     public static function jackpot() {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $amount = $wpdb->get_var($wpdb->prepare(
-            'SELECT state_value FROM ' . MDBBS_DB::t('state') . ' WHERE state_key = %s', 'jackpot'
+            'SELECT state_value FROM %i WHERE state_key = %s', MDBBS_DB::t('state'), 'jackpot'
         ));
         if ($amount === null) {
             MDBBS_Installer::seed_state();

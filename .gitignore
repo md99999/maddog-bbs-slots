@@ -13,3 +13,6 @@ debug.log
 node_modules/
 vendor/
 tmp-build/
+
+# Test and build output
+.phpunit.result.cache

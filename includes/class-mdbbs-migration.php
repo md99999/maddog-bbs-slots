@@ -83,7 +83,7 @@ class MDBBS_Migration {
         if ($notes) $msg .= ' Needs a look: ' . implode(' ', $notes);
         // The admin log is one of the moved tables; on a site without it the message goes to the PHP log.
         if (self::table_exists(MDBBS_DB::t('admin_log'))) MDBBS_Log::admin('migrate', $msg);
-        if ($notes) error_log('[' . MDBBS_GAME_NAME . '] ' . $msg);
+        if ($notes) error_log('[' . MDBBS_GAME_NAME . '] ' . $msg); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- last resort when the plugin's own log cannot be written; goes to the server's PHP error log.
         return true;
     }
 
@@ -118,6 +118,7 @@ class MDBBS_Migration {
 
     private static function table_exists($name) {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($name))) === $name;
     }
 
@@ -137,13 +138,15 @@ class MDBBS_Migration {
             }
             // ALTER TABLE ... RENAME TO rather than RENAME TABLE: the same thing in MySQL and MariaDB,
             // and also understood by the SQLite driver WordPress Playground and some hosts use.
-            if ($wpdb->query("ALTER TABLE `$old` RENAME TO `$new`") === false || !self::table_exists($new)) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- installing, migrating or removing the plugin's own tables.
+            if ($wpdb->query($wpdb->prepare('ALTER TABLE %i RENAME TO %i', $old, $new)) === false || !self::table_exists($new)) {
                 $error = "Could not rename $old to $new: " . ($wpdb->last_error ?: 'unknown database error') . '.';
                 foreach (array_reverse($done) as $pair) {
-                    $wpdb->query("ALTER TABLE `{$pair[1]}` RENAME TO `{$pair[0]}`");
+                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- installing, migrating or removing the plugin's own tables.
+                    $wpdb->query($wpdb->prepare('ALTER TABLE %i RENAME TO %i', $pair[1], $pair[0]));
                 }
                 update_option(self::ERROR_OPTION, $error, false);
-                error_log('[' . MDBBS_GAME_NAME . '] ' . $error . ' Nothing was moved; ' . self::LEGACY_NAME . ' was left as it was.');
+                error_log('[' . MDBBS_GAME_NAME . '] ' . $error . ' Nothing was moved; ' . self::LEGACY_NAME . ' was left as it was.'); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- last resort when the plugin's own log cannot be written; goes to the server's PHP error log.
                 return false;
             }
             $done[] = [$old, $new];

@@ -5,7 +5,10 @@
  * @var object|null $p the player, when one is signed in
  */
 if (!defined('ABSPATH')) exit;
-$s = MDBBS_Settings::all();
+// A template: it is included inside a method (MDBBS_Shortcodes::render() or MDBBS_Admin::render()), so its
+// variables are local to that method, not globals.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+$settings = MDBBS_Settings::all();
 ?>
 <?php if (is_user_logged_in() && !$p) include MDBBS_PATH . 'includes/frontend/views/_name-form.php'; ?>
 
@@ -17,7 +20,7 @@ $s = MDBBS_Settings::all();
             <?php // Decorative reels: assets/js/maddog-bbs-slots.js gives them one cosmetic spin per visit. No server call, no credits. ?>
             <div class="mdbbs-reels mdbbs-reels-attract" data-mdbbs-attract aria-hidden="true">
                 <?php foreach (['seven', 'jackpot', 'seven'] as $i => $key) : ?>
-                    <div class="mdbbs-reel" data-mdbbs-reel="<?php echo (int) $i; ?>"><?php echo MDBBS_UI::symbol($key); ?></div>
+                    <div class="mdbbs-reel" data-mdbbs-reel="<?php echo (int) $i; ?>"><?php echo wp_kses(MDBBS_UI::symbol($key), MDBBS_UI::allowed_html()); ?></div>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -34,7 +37,7 @@ $s = MDBBS_Settings::all();
             <?php if ($p) : ?>
                 <p><a class="mdbbs-btn mdbbs-btn-big" href="<?php echo esc_url(MDBBS_UI::url('play')); ?>">Play now</a></p>
             <?php elseif (!is_user_logged_in()) : ?>
-                <?php echo MDBBS_UI::sign_in_buttons(); ?>
+                <?php echo wp_kses(MDBBS_UI::sign_in_buttons(), MDBBS_UI::allowed_html()); ?>
             <?php endif; ?>
         </div>
     </div>
@@ -46,8 +49,8 @@ $s = MDBBS_Settings::all();
         <ul>
             <li><strong>Build your score.</strong> Your bankroll of credits is your score, and it carries over for good.
                 The Hall of Fame keeps the top scores.</li>
-            <li><strong>Hit the progressive.</strong> It starts at <?php echo esc_html(MDBBS_Game::fmt($s['jackpot_seed'])); ?> credits and grows by
-                <?php echo esc_html(MDBBS_Game::fmt($s['jackpot_increment'])); ?> with every spin anyone makes. Three Jackpots win the lot.</li>
+            <li><strong>Hit the progressive.</strong> It starts at <?php echo esc_html(MDBBS_Game::fmt($settings['jackpot_seed'])); ?> credits and grows by
+                <?php echo esc_html(MDBBS_Game::fmt($settings['jackpot_increment'])); ?> with every spin anyone makes. Three Jackpots win the lot.</li>
             <li><strong>Make the Hall of Fame</strong> with the biggest jackpot, the highest single spin, the most wins in a row,
                 the highest bankroll of the month, or by being the first to reach a rank.</li>
             <li><strong>Climb the ranks.</strong> You rise by your best-ever score <em>or</em> by the number of days you play,
@@ -72,7 +75,7 @@ $s = MDBBS_Settings::all();
         <h3>How to play</h3>
         <ol>
             <li>Sign in, open <a href="<?php echo esc_url(MDBBS_UI::url('play')); ?>">Play</a> and choose a player name. It stays with you for good.</li>
-            <li>New players start with <?php echo esc_html(MDBBS_Game::fmt($s['starting_bankroll'])); ?> credits.</li>
+            <li>New players start with <?php echo esc_html(MDBBS_Game::fmt($settings['starting_bankroll'])); ?> credits.</li>
             <li>Choose a wager: <?php echo esc_html(implode(', ', array_map(['MDBBS_Game', 'fmt'], MDBBS_Game::BETS))); ?> credits.
                 It stays set from spin to spin until you change it, or until your bankroll no longer covers it.</li>
             <li>Pull the handle: click <strong>Pull</strong>, or press <kbd>Enter</kbd> or the space bar.</li>
@@ -85,15 +88,15 @@ $s = MDBBS_Settings::all();
     <div class="mdbbs-panel">
         <h3>Daily play</h3>
         <ul>
-            <li>You get <strong><?php echo (int) $s['turns_per_day']; ?> spins a day</strong>. Unused spins do not carry over to the next day,
+            <li>You get <strong><?php echo (int) $settings['turns_per_day']; ?> spins a day</strong>. Unused spins do not carry over to the next day,
                 but if you miss whole days you can catch up: you receive each missed day's spins, up to
-                <?php echo (int) $s['max_catchup_days']; ?> days' worth (<?php echo (int) ($s['turns_per_day'] * $s['max_catchup_days']); ?> spins).</li>
+                <?php echo (int) $settings['max_catchup_days']; ?> days' worth (<?php echo (int) ($settings['turns_per_day'] * $settings['max_catchup_days']); ?> spins).</li>
             <li>Every win earns a Bonus Spin, and so does a Cherry: you get the spin back, though not the wager.</li>
             <li>Your bankroll carries over permanently. Each new day, anyone with less than
-                <?php echo esc_html(MDBBS_Game::fmt($s['daily_floor'])); ?> credits is topped up to <?php echo esc_html(MDBBS_Game::fmt($s['daily_floor'])); ?>.</li>
-            <?php if ($s['bailout_amount'] > 0) : ?>
-            <li>If your bankroll drops below <?php echo esc_html(MDBBS_Game::fmt($s['bailout_threshold'])); ?> while you still have spins,
-                the house gives you a one-time bailout of <?php echo esc_html(MDBBS_Game::fmt($s['bailout_amount'])); ?> credits to finish the day.
+                <?php echo esc_html(MDBBS_Game::fmt($settings['daily_floor'])); ?> credits is topped up to <?php echo esc_html(MDBBS_Game::fmt($settings['daily_floor'])); ?>.</li>
+            <?php if ($settings['bailout_amount'] > 0) : ?>
+            <li>If your bankroll drops below <?php echo esc_html(MDBBS_Game::fmt($settings['bailout_threshold'])); ?> while you still have spins,
+                the house gives you a one-time bailout of <?php echo esc_html(MDBBS_Game::fmt($settings['bailout_amount'])); ?> credits to finish the day.
                 Only one bailout a day: if you spend that too, you are done until tomorrow.</li>
             <?php endif; ?>
         </ul>

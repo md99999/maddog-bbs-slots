@@ -57,12 +57,14 @@ class MDBBS_Maintenance {
     /** @return bool true if this process may proceed (also true where the database has no advisory locks) */
     private static function lock() {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $got = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', self::lock_name()));
         return $got === null ? true : (int) $got === 1;
     }
 
     private static function unlock() {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', self::lock_name()));
     }
 
@@ -143,13 +145,17 @@ class MDBBS_Maintenance {
                 $topped, $topped === 1 ? 'player was' : 'players were', MDBBS_Game::fmt($floor)));
         }
         $cutoff = wp_date('Y-m-d H:i:s', time() - MDBBS_Settings::get('news_retention_days') * DAY_IN_SECONDS);
-        $purged = (int) $wpdb->query($wpdb->prepare('DELETE FROM ' . MDBBS_DB::t('news') . ' WHERE created_at < %s', $cutoff));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        $purged = (int) $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE created_at < %s', MDBBS_DB::t('news'), $cutoff));
         // The admin log keeps a year: long enough to trace any change, without growing for ever.
         $log_cutoff = wp_date('Y-m-d H:i:s', time() - self::ADMIN_LOG_DAYS * DAY_IN_SECONDS);
-        $wpdb->query($wpdb->prepare('DELETE FROM ' . MDBBS_DB::t('admin_log') . ' WHERE created_at < %s', $log_cutoff));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE created_at < %s', MDBBS_DB::t('admin_log'), $log_cutoff));
         update_option('mdbbs_last_daily', current_time('mysql'), false);
-        $players = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . MDBBS_DB::t('players'));
-        $below = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . MDBBS_DB::t('players') . ' WHERE bankroll < %d', $floor));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        $players = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', MDBBS_DB::t('players')));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        $below = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE bankroll < %d', MDBBS_DB::t('players'), $floor));
         return sprintf('%d %s: %d given the day\'s spins, %d topped up to %s credits%s; %d old news items purged.',
             $players, $players === 1 ? 'player' : 'players', $granted, $topped, MDBBS_Game::fmt($floor),
             $below ? sprintf(' (%d still under %s: check the Players screen)', $below, MDBBS_Game::fmt($floor)) : '', $purged);

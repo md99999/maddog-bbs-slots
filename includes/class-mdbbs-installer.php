@@ -65,11 +65,14 @@ class MDBBS_Installer {
     private static function upgrade_ranks() {
         global $wpdb;
         $t = MDBBS_DB::t('players');
-        $wpdb->query("UPDATE $t SET days_played = 1 WHERE days_played = 0 AND total_spins > 0");
-        foreach ($wpdb->get_results("SELECT id, bankroll, peak_bankroll, days_played, rank_level FROM $t") as $row) {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        $wpdb->query($wpdb->prepare('UPDATE %i SET days_played = 1 WHERE days_played = 0 AND total_spins > 0', $t));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+        foreach ($wpdb->get_results($wpdb->prepare('SELECT id, bankroll, peak_bankroll, days_played, rank_level FROM %i', $t)) as $row) {
             $level = MDBBS_Game::rank_for(max((int) $row->peak_bankroll, (int) $row->bankroll), (int) $row->days_played);
             if ($level > (int) $row->rank_level) {
-                $wpdb->query($wpdb->prepare("UPDATE $t SET rank_level = %d WHERE id = %d", $level, $row->id));
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
+                $wpdb->query($wpdb->prepare('UPDATE %i SET rank_level = %d WHERE id = %d', $t, $level, $row->id));
             }
         }
     }
@@ -91,16 +94,18 @@ class MDBBS_Installer {
     /** Creates the progressive jackpot at its starting value, if it does not exist yet. */
     public static function seed_state() {
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, which have no WordPress API; see MDBBS_DB.
         $wpdb->query($wpdb->prepare(
-            'INSERT IGNORE INTO ' . MDBBS_DB::t('state') . ' (state_key, state_value, updated_at) VALUES (%s, %d, %s)',
-            'jackpot', MDBBS_Settings::get('jackpot_seed'), current_time('mysql')
+            'INSERT IGNORE INTO %i (state_key, state_value, updated_at) VALUES (%s, %d, %s)',
+            MDBBS_DB::t('state'), 'jackpot', MDBBS_Settings::get('jackpot_seed'), current_time('mysql')
         ));
     }
 
     public static function drop_schema() {
         global $wpdb;
         foreach (MDBBS_DB::TABLES as $table) {
-            $wpdb->query('DROP TABLE IF EXISTS ' . MDBBS_DB::t($table));
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- installing, migrating or removing the plugin's own tables.
+            $wpdb->query($wpdb->prepare('DROP TABLE IF EXISTS %i', MDBBS_DB::t($table)));
         }
     }
 }

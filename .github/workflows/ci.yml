@@ -1,11 +1,13 @@
 # Continuous integration for the plugin.
 #
 #   lint          php -l on every PHP file, on each PHP version the plugin supports. Blocking.
-#   phpcs         WordPress Coding Standards: security-only ruleset and full ruleset. Report-only.
-#   plugin-check  WordPress.org Plugin Check against the built release zip. Report-only.
+#   phpcs         WordPress Coding Standards. The security ruleset blocks; the full (style)
+#                 ruleset is report-only.
+#   tests         PHPUnit against a real MySQL database, plus tools/test-spin.php. Blocking.
+#   plugin-check  WordPress.org Plugin Check against the built release zip. Blocking.
 #
-# Report-only jobs always pass and put their findings in the job summary and in annotations.
-# To make one blocking, set its REPORT_ONLY to 'false'.
+# A report-only job always passes and puts its findings in the job summary and in annotations.
+# Its REPORT_ONLY setting says which it is.
 #
 # Hardening: read-only token, third-party actions pinned to full commit SHAs, no
 # pull_request_target, checkout credentials not persisted, locked Composer dependencies.
@@ -52,8 +54,10 @@ jobs:
         run: |
           set -euo pipefail
           failed=0
+          # stdin is closed for php: "php -l -- file" on PHP 8.3+ reads the script from stdin, which
+          # here is the file list, and waits for ever once that is used up.
           while IFS= read -r -d '' file; do
-            if ! out=$(php -l -- "$file" 2>&1); then
+            if ! out=$(php -l "$file" 2>&1 < /dev/null); then
               echo "::error file=${file#./}::${out//$'\n'/ }"
               failed=1
             fi
@@ -70,10 +74,12 @@ jobs:
         ruleset:
           - name: security
             file: phpcs-security.xml.dist
+            report_only: 'false'
           - name: full WPCS
             file: phpcs.xml.dist
+            report_only: 'true'
     env:
-      REPORT_ONLY: 'true'
+      REPORT_ONLY: ${{ matrix.ruleset.report_only }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,12 +133,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  tests:
+    name: Tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.0', '8.3', '8.5']
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: wp
+          MYSQL_USER: wp
+          MYSQL_PASSWORD: wp
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      MDBBS_TEST_DB_HOST: 127.0.0.1
+      MDBBS_TEST_DB_PORT: '3306'
+      MDBBS_TEST_DB_NAME: wp
+      MDBBS_TEST_DB_USER: wp
+      MDBBS_TEST_DB_PASS: wp
+      # The database tests fail rather than skip when the database cannot be reached.
+      MDBBS_TEST_DB_REQUIRED: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+          extensions: mysqli, zip, dom
+
+      - name: Install locked dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit
+
+      - name: Spin transaction test
+        run: php tools/test-spin.php
+
   plugin-check:
     name: Plugin Check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      REPORT_ONLY: 'true'
+      REPORT_ONLY: 'false'
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,9 +222,13 @@ jobs:
         with:
           build-dir: ./tmp-build/maddog-bbs-slots
           slug: maddog-bbs-slots
+          # Deliberate: the Update URI header stops WordPress offering a WordPress.org plugin that
+          # happens to share this folder name as an "update". The rule is for WordPress.org-hosted
+          # plugins, which this is not. tests/PackagingTest.php keeps the header and this line in step.
+          ignore-codes: plugin_updater_detected
 
       - name: Note report-only result
-        if: steps.plugin-check.outcome == 'failure'
+        if: steps.plugin-check.outcome == 'failure' && env.REPORT_ONLY == 'true'
         run: |
           echo "::warning::Plugin Check reported problems (report-only, not blocking). See the annotations above."
           echo "Plugin Check reported problems. It is report-only for now, so this run still passes." >> "$GITHUB_STEP_SUMMARY"

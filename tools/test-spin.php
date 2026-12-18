@@ -33,10 +33,11 @@ class TestWpdb {
     function prepare($q, ...$args) {
         if (count($args) === 1 && is_array($args[0])) $args = $args[0];
         $i = 0;
-        return preg_replace_callback('/%[dsf]/', function ($m) use (&$i, $args) {
+        return preg_replace_callback('/%[dsfi]/', function ($m) use (&$i, $args) {
             $v = $args[$i++];
             if ($m[0] === '%d') return (string) (int) $v;
             if ($m[0] === '%f') return (string) (float) $v;
+            if ($m[0] === '%i') return '`' . str_replace('`', '``', (string) $v) . '`';
             return "'" . $this->db->real_escape_string((string) $v) . "'";
         }, $q);
     }

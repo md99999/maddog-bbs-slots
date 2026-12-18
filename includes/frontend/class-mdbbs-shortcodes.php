@@ -69,20 +69,20 @@ class MDBBS_Shortcodes {
         $compact = false;
         echo '<div class="mdbbs-game mdbbs-page-' . esc_attr($key) . '">';
         echo '<div class="mdbbs-title">' . esc_html(MDBBS_GAME_NAME) . '</div>';
-        if ($p) echo MDBBS_UI::status_bar($p);
-        echo MDBBS_UI::nav($key);
-        echo MDBBS_UI::render_flashes();
+        if ($p) echo wp_kses(MDBBS_UI::status_bar($p), MDBBS_UI::allowed_html());
+        echo wp_kses(MDBBS_UI::nav($key), MDBBS_UI::allowed_html());
+        echo wp_kses(MDBBS_UI::render_flashes(), MDBBS_UI::allowed_html());
 
         if ($key === 'play' && !is_user_logged_in()) {
             echo '<div class="mdbbs-panel"><h2>Sign in to play</h2><p>Sign in to your account to pick a player name and pull the handle.'
                 . ' The <a href="' . esc_url(MDBBS_UI::url('home')) . '">home page</a> explains how to play.</p>'
-                . MDBBS_UI::sign_in_buttons() . '</div>';
+                . wp_kses(MDBBS_UI::sign_in_buttons(), MDBBS_UI::allowed_html()) . '</div>';
         } elseif ($key === 'play' && !$p) {
             include MDBBS_PATH . 'includes/frontend/views/_name-form.php';
         } else {
             include $view;
         }
-        echo MDBBS_UI::footer();
+        echo wp_kses(MDBBS_UI::footer(), MDBBS_UI::allowed_html());
         echo '</div>';
         return ob_get_clean();
     }

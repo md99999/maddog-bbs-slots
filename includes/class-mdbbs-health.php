@@ -20,7 +20,7 @@ class MDBBS_Health {
      */
     public static function issues() {
         $out = [];
-        foreach ([self::check_migration(), self::check_legacy(), self::check_duplicates(), self::check_git(), self::check_folder(), self::check_stale_files(), self::check_git_files()] as $issue) {
+        foreach ([self::check_migration(), self::check_legacy(), self::check_duplicates(), self::check_git(), self::check_folder(), self::check_stale_files(), self::check_dev_files(), self::check_git_files()] as $issue) {
             if ($issue) $out[] = $issue;
         }
         return $out;
@@ -155,6 +155,74 @@ class MDBBS_Health {
                 . ' FTP, SFTP or your host\'s file manager, or reinstall from a zip built as the README describes, with'
                 . ' <em>Replace current with uploaded</em>. The game does not use them, and your game data is in the database.</p>',
         ];
+    }
+
+    /**
+     * Development files from the repository: the GitHub Actions workflow, Composer and its vendor
+     * folder, the coding-standards and test configuration, the tests and the build tools. A release
+     * zip has none of them (tools/build-zip.php and .gitattributes leave them out).
+     *
+     * A vendor/ or node_modules/ folder is an error rather than a warning: dependency folders hold
+     * third-party PHP and scripts that were never meant to be reachable over the web (PHPUnit's
+     * eval-stdin.php, CVE-2017-9841, is the classic example).
+     */
+    private static function check_dev_files() {
+        return self::dev_issue(self::dev_files());
+    }
+
+    /** The notice for a list of development files from dev_files(), or null for none. */
+    private static function dev_issue(array $found) {
+        if (!$found) return null;
+        $dangerous = array_values(array_intersect($found, self::DEPENDENCY_DIRS));
+        $list = '<code>' . implode('</code>, <code>', array_map('esc_html', $found)) . '</code>';
+        $workflows = array_values(array_filter($found, function ($f) { return strpos($f, '.github/workflows/') === 0; }));
+        return [
+            'level' => $dangerous ? 'error' : 'warning',
+            'title' => $workflows ? 'The GitHub workflow and other development files are installed with the plugin'
+                : 'Development files are installed with the plugin',
+            'body'  => '<p>This copy contains ' . $list . '. They are the repository\'s build, test and continuous'
+                . ' integration files, not part of the plugin, and a release zip has none of them.'
+                . ($workflows ? ' The workflow files describe how the project is built and checked; they do nothing on a'
+                    . ' web server, but there is no reason to publish them from one.' : '')
+                . '</p>'
+                . ($dangerous ? '<p><strong>' . implode(' and ', array_map(function ($d) { return '<code>' . esc_html($d) . '</code>'; }, $dangerous))
+                    . ' holds third-party code that was never meant to be reachable over the web.</strong> Delete it first.</p>' : '')
+                . '<p>Delete them over FTP, SFTP or your host\'s file manager, or reinstall from a release zip with'
+                . ' <em>Replace current with uploaded</em>. The game does not use them, and your game data is in the database.</p>',
+        ];
+    }
+
+    /** Dependency folders: third-party code, an error if present. */
+    const DEPENDENCY_DIRS = ['vendor/', 'node_modules/'];
+
+    /** Development files and folders, by path from the plugin folder; a trailing slash marks a folder. */
+    const DEV_FILES = [
+        'composer.json', 'composer.lock', 'phpcs.xml.dist', 'phpcs-security.xml.dist', 'phpunit.xml.dist',
+        '.phpunit.result.cache', 'package.json', 'package-lock.json',
+        'vendor/', 'node_modules/', 'tests/', 'tools/', 'tmp-build/',
+    ];
+
+    /**
+     * Development files present in this copy, by path from the plugin folder: each file in
+     * .github/workflows by name (so the workflow itself is named), then the entries of DEV_FILES
+     * that exist.
+     */
+    public static function dev_files($root = null) {
+        $root = untrailingslashit($root === null ? MDBBS_PATH : $root);
+        $found = [];
+        $workflows = $root . '/.github/workflows';
+        if (is_dir($workflows) && !is_link($workflows)) {
+            foreach ((array) @scandir($workflows) as $entry) {
+                if ($entry === '.' || $entry === '..' || !is_string($entry)) continue;
+                $found[] = '.github/workflows/' . $entry;
+            }
+        }
+        foreach (self::DEV_FILES as $path) {
+            $is_dir = substr($path, -1) === '/';
+            $full = $root . '/' . rtrim($path, '/');
+            if ($is_dir ? is_dir($full) : file_exists($full)) $found[] = $path;
+        }
+        return $found;
     }
 
     /** Paths, relative to the plugin folder, of every file or folder whose name starts with ".git", except .git itself. */

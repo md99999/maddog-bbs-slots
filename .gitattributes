@@ -16,3 +16,7 @@
 /composer.lock  export-ignore
 /phpcs.xml.dist export-ignore
 /phpcs-security.xml.dist export-ignore
+/phpunit.xml.dist export-ignore
+/tests          export-ignore
+# Only for installs from a git clone; a release has nothing for it to protect (see README.md).
+/.htaccess      export-ignore
