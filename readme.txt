@@ -3,7 +3,7 @@ Tags: game, slots, leaderboard, bbs, door game
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.8.2
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,6 +35,10 @@ You install and run this plugin at your own risk. Report security problems priva
 3. Open Maddog BBS Slots, Dashboard, and create the game pages.
 
 == Changelog ==
+
+= 1.9.0 =
+* Tamper detection: every release zip now carries a list of the SHA-256 hash of each file, and Install health warns when an installed file has been changed, removed or added.
+* Releases can be signed, and a separate checker that runs from its own cron job, outside the web root, verifies the signature and emails you about any change. It is in the GitHub repository, with instructions in docs/INTEGRITY.md.
 
 = 1.8.2 =
 * Security hardening from WordPress Plugin Check and the WordPress Coding Standards security sniffs: every database query names its tables through prepared identifier placeholders, the plugin's own HTML is echoed through an allowlist, posted fields are sanitized where they are read, and the CLI maintenance script is guarded against web requests.

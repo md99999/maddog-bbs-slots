@@ -20,7 +20,7 @@ class MDBBS_Health {
      */
     public static function issues() {
         $out = [];
-        foreach ([self::check_migration(), self::check_legacy(), self::check_duplicates(), self::check_git(), self::check_folder(), self::check_stale_files(), self::check_dev_files(), self::check_git_files()] as $issue) {
+        foreach ([self::check_migration(), self::check_legacy(), self::check_duplicates(), self::check_git(), self::check_folder(), self::check_stale_files(), self::check_dev_files(), self::check_git_files(), self::check_integrity()] as $issue) {
             if ($issue) $out[] = $issue;
         }
         return $out;
@@ -248,13 +248,72 @@ class MDBBS_Health {
     }
 
     /**
+     * Files changed, missing or added since the release was built (see MDBBS_Integrity). Files that
+     * another check here already reports are left out, so each problem is described once.
+     */
+    private static function check_integrity() {
+        $dev = self::dev_files();
+        $git = self::git_files();
+        $is_clone = $dev || $git || is_dir(MDBBS_PATH . '.git');
+        $result = MDBBS_Integrity::check(null, array_merge(['.git/', '.git'], $dev, $git, self::STALE_FILES));
+        return self::integrity_issue($result, $is_clone);
+    }
+
+    /** The notice for a result from MDBBS_Integrity::check(), or null for none. */
+    private static function integrity_issue(array $result, $is_clone) {
+        $reinstall = '<p>If you did not make the change yourself, treat it as a possible break-in: keep a copy of the'
+            . ' folder to examine, then reinstall from a release zip whose SHA-256 you have checked, with <em>Replace current'
+            . ' with uploaded</em>, and look over the rest of the site too. An interrupted update, an edit made on the'
+            . ' server, or an FTP upload in text mode can also cause this. Your game data is in the database and is not'
+            . ' affected by a reinstall.</p>';
+        if ($result['status'] === 'ok') return null;
+        if ($result['status'] === 'missing') {
+            // A clone never has the list, and the checks above already say it is a clone.
+            if ($is_clone) return null;
+            return [
+                'level' => 'warning',
+                'title' => 'The plugin\'s files cannot be checked for changes',
+                'body'  => '<p>Release zips carry <code>' . esc_html(MDBBS_Integrity::LIST_FILE) . '</code>, a list of what'
+                    . ' every file should contain, and this copy does not have it. Either it was not built with'
+                    . ' <code>tools/build-zip.php</code>, or the list has been deleted. Reinstall from a release zip to put it back.</p>',
+            ];
+        }
+        if ($result['status'] === 'invalid') {
+            return [
+                'level' => 'error',
+                'title' => 'The plugin\'s file list is damaged',
+                'body'  => '<p><code>' . esc_html(MDBBS_Integrity::LIST_FILE) . '</code> cannot be read or is not a valid list,'
+                    . ' so the plugin\'s files cannot be checked for changes.</p>' . $reinstall,
+            ];
+        }
+        $body = '';
+        foreach (['changed' => 'Changed', 'missing' => 'Missing', 'unexpected' => 'Not part of the release'] as $kind => $label) {
+            if (!$result[$kind]) continue;
+            $shown = array_slice($result[$kind], 0, 10);
+            $body .= '<p><strong>' . $label . ':</strong> <code>' . implode('</code>, <code>', array_map('esc_html', $shown)) . '</code>'
+                . (count($result[$kind]) > count($shown) ? sprintf(' and %d more', count($result[$kind]) - count($shown)) : '') . '</p>';
+        }
+        if ($result['truncated']) $body .= '<p>The plugin folder holds far more files than a release does, so not all of it was checked.</p>';
+        $code = array_filter($result['unexpected'], function ($f) { return (bool) preg_match('/\.(php\d*|phtml|phar|inc)$|(^|\/)\.(htaccess|user\.ini)$/i', $f); });
+        $serious = $result['changed'] || $result['missing'] || $result['truncated'] || $code;
+        return [
+            'level' => $serious ? 'error' : 'warning',
+            'title' => $result['changed'] || $result['missing'] ? 'The plugin\'s files do not match the release'
+                : 'There are extra files in the plugin folder',
+            'body'  => '<p>Compared with the list made when version ' . esc_html($result['version']) . ' was built:</p>' . $body . $reinstall,
+        ];
+    }
+
+    /**
      * Files that earlier versions shipped and this one does not. Updating by copying files over the
      * old folder (FTP, a file manager) leaves them behind, where a server may still serve them.
      * WordPress's own "Replace current with uploaded" removes them.
      */
+    const STALE_FILES = ['sql/install.sql'];
+
     private static function check_stale_files() {
         $stale = [];
-        foreach (['sql/install.sql'] as $file) {
+        foreach (self::STALE_FILES as $file) {
             if (file_exists(MDBBS_PATH . $file)) $stale[] = $file;
         }
         if (!$stale) return null;

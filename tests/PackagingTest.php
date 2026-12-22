@@ -31,6 +31,7 @@ class PackagingTest extends MDBBS_Test_Case {
     public function test_one_top_level_folder_with_the_main_file() {
         $this->assertContains('maddog-bbs-slots/maddog-bbs-slots.php', self::$entries);
         $this->assertContains('maddog-bbs-slots/readme.txt', self::$entries);
+        $this->assertContains('maddog-bbs-slots/integrity.json', self::$entries);
         foreach (self::$entries as $e) $this->assertStringStartsWith('maddog-bbs-slots/', $e);
     }
 

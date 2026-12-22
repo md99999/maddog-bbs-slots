@@ -16,3 +16,10 @@ tmp-build/
 
 # Test and build output
 .phpunit.result.cache
+
+# Signing keys belong outside the repository; this is a backstop. The file list is made by the build.
+*.key
+*.key.pub
+*.pem
+/integrity.json
+/integrity.json.sig

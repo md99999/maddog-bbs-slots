@@ -174,7 +174,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
-          extensions: mysqli, zip, dom
+          extensions: mysqli, zip, dom, sodium, posix
 
       - name: Install locked dev dependencies
         run: composer install --no-interaction --no-progress --prefer-dist

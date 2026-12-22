@@ -211,15 +211,28 @@ it, and remembers the answer for a day), if any other git file or folder came al
 anywhere in the plugin), if a second copy of the plugin is installed, or if
 files from an older version (such as `sql/install.sql`) were left behind by copying an update over
 the old folder. Each notice
-explains the fix. Game data lives in the database, so renaming the folder or deleting an extra copy
+explains the fix. It also compares every file with `integrity.json`, the list of hashes in each release
+zip, and reports any file changed, missing or added since the release was built. Game data lives in the database, so renaming the folder or deleting an extra copy
 loses nothing.
+
+### Tamper detection
+
+The wp-admin comparison above runs inside the plugin, so an intruder who can edit the plugin can switch it
+off. For a check they cannot, releases can be signed, and a standalone checker can verify the signature
+from its own cron job, outside the web root, and email you about any change. Setting it up, and what it
+does and does not catch, is in
+[docs/INTEGRITY.md](https://github.com/md99999/maddog-bbs-slots/blob/main/docs/INTEGRITY.md).
 
 ### Building a release zip
 
 There is no build step: no compiler, no bundler, no dependencies to install. The plugin is its own
 source, and there are three ways to package it.
 
-#### 1. With git (the release build)
+**For a release, use method 2 with `--sign-key`.** It is the only one that adds the signed file list. Method 2
+without the key adds the list unsigned; methods 1 and 3 add none, and Install health then says that the
+files cannot be checked.
+
+#### 1. With git
 
 From a clone of the repository:
 
@@ -233,7 +246,7 @@ uncommitted edits are left out, and `.gitattributes` keeps development-only file
 `.gitattributes`, `.github`, `tools/` and the setup guide) out of the archive. On Windows the same command works in Git
 Bash or PowerShell wherever `git` is on the path.
 
-#### 2. With PHP, without git
+#### 2. With PHP (the release build)
 
 If git is not installed, or you are on Windows without a `zip` command, `tools/build-zip.php` does the
 same job with nothing but PHP:
@@ -249,19 +262,26 @@ header, and prints the path, the file count and the size. Pass a path to put it 
 php tools/build-zip.php /path/to/maddog-bbs-slots.zip
 ```
 
+For a release, sign it (see [docs/INTEGRITY.md](https://github.com/md99999/maddog-bbs-slots/blob/main/docs/INTEGRITY.md)
+for making the key). This refuses to run with uncommitted changes, so the zip matches the commit:
+
+```bash
+php tools/build-zip.php --sign-key=/path/to/mdbbs-signing.key
+```
+
 It needs PHP's `zip` extension, which is standard on hosting but sometimes switched off in a
 command-line PHP on Windows; the script says so plainly and stops if it is missing. (With the winget
 PHP on Windows, add `-d extension_dir="<php folder>\ext" -d extension=zip` to the command.) It packs the
 **working tree**, uncommitted edits included, which is the difference from `git archive`: useful while
 testing a change, and worth remembering when cutting a release. It skips `.git`, `.github`,
 `.gitignore`, `.gitattributes`, `tools/`, `node_modules`, `vendor`, editor leftovers and any zips or
-logs lying about, so it produces the same file list as the `git archive` command above. The script
+logs lying about, so it packs the same files as the `git archive` command above, plus `integrity.json` and, when signed, `integrity.json.sig`. The script
 refuses to run over the web, and `tools/` is left out of both builds, so it never reaches a site.
 
 #### 3. Zipping the folder by hand
 
 ```bash
-cd .. && zip -r maddog-bbs-slots.zip maddog-bbs-slots -x '*/.git*' '*/tools/*' '*/docs/SETUP-BBS-ON-WORDPRESS.md' '*.zip' '*.log'
+cd .. && zip -r maddog-bbs-slots.zip maddog-bbs-slots -x '*/.git*' '*/tools/*' '*/docs/*.md' '*.zip' '*.log'
 ```
 
 `'*/.git*'` covers the `.git` and `.github` folders and the `.gitignore` and `.gitattributes` files.
@@ -277,10 +297,12 @@ Only the plugin itself belongs in the zip. Leave these out (methods 1 and 2 do i
 | `.git/` | the repository and its whole history; the one that matters most |
 | `.github/` | GitHub settings and workflows |
 | `.gitignore`, `.gitattributes`, and any other `.git*` file (`.gitmodules`, `.gitkeep`) | git configuration |
-| `tools/` | the zip builder, `build-zip.php`, and the spin test |
+| `tools/` | the zip builder, the signing and integrity tools, and the spin test |
 | `tests/`, `phpunit.xml.dist` | the PHPUnit tests and their configuration |
 | `composer.json`, `composer.lock`, `phpcs.xml.dist`, `phpcs-security.xml.dist` | the development tools and coding-standards configuration |
 | `.htaccess` | only for installs from a clone |
+| `docs/INTEGRITY.md` | how to sign releases and set up the integrity checker |
+| `*.key`, `*.pem`, `*.pub` | signing keys, which should never be in the folder at all |
 | `docs/SETUP-BBS-ON-WORDPRESS.md` | the sysop's site-setup guide; it is about the site, not the plugin |
 | `.vscode/`, `.idea/`, `node_modules/`, `vendor/` | editor settings and dependency folders, if you have any |
 | `*.zip`, `*.log`, `*.swp`, `*.bak`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.phpunit.result.cache`, `tmp-build/` | earlier builds, logs, test output and editor or system leftovers |
@@ -309,7 +331,8 @@ unzip -l maddog-bbs-slots-1.7.0.zip | grep -E '/\.git|/tools/|SETUP-BBS|\.zip$|\
 2. If the database tables changed, raise `MDBBS_DB_VERSION` as well, so existing sites update their
    tables on the next page load.
 3. Commit and push.
-4. Build the zip with `git archive` (method 1), so it matches the commit exactly, and check it as above.
+4. Build and sign the zip with `php tools/build-zip.php --sign-key=...` (method 2) from a clean checkout, and
+   check it as above.
 5. Install it on a test site before a live one: **Plugins → Add New → Upload Plugin**, then
    **Replace current with uploaded**. Game data is in the database and survives the update.
 
@@ -489,7 +512,7 @@ Every pull request and every push to `main` runs [`.github/workflows/ci.yml`](.g
 
 Plugin Check is told to expect one finding, `plugin_updater_detected`: the `Update URI` header is kept on purpose, because it stops WordPress offering a WordPress.org plugin that shares this folder name as an "update". That rule is for plugins hosted on WordPress.org, which this one is not.
 
-The tests cover each class of finding the first Plugin Check run reported: every database path runs against tables whose prefix MySQL only accepts quoted (so an unquoted table name fails), every HTML helper's markup is checked against the allowlist it is echoed through, posted fields are sanitized and no handler runs before its nonce and capability checks, and the release zip carries no hidden or development files and only PHP files that refuse direct access.
+The tests cover each class of finding the first Plugin Check run reported: every database path runs against tables whose prefix MySQL only accepts quoted (so an unquoted table name fails), every HTML helper's markup is checked against the allowlist it is echoed through, posted fields are sanitized and no handler runs before its nonce and capability checks, and the release zip carries no hidden or development files and only PHP files that refuse direct access. The integrity tests sign a release with a throwaway key, alter the installed copy in the ways an intruder would, and check that each is reported.
 
 To run them locally: `composer install`, then `composer lint:security`, `composer lint` and `composer test`. The database tests need a scratch MySQL or MariaDB database, set with `MDBBS_TEST_DB_HOST`, `_PORT`, `_NAME`, `_USER` and `_PASS` (defaults `127.0.0.1`, `3306`, `wp`, `wp`, `wp`); without one they are skipped. None of the development files ships in the plugin zip, and if any reach a site, **Install health** says so.
 
@@ -519,7 +542,12 @@ sql/schema.php                database schema (applied with dbDelta and the site
 includes/class-mdbbs-core.php settings, table names, logging, symbols, wagers, ranks
 includes/class-mdbbs-health.php warns if the install came from a clone or a branch-named zip
 includes/class-mdbbs-migration.php moves the data of the old WP BBS Slots plugin across, once
-tools/build-zip.php           builds an installable zip with PHP alone (not shipped in releases)
+includes/class-mdbbs-integrity.php compares the installed files with integrity.json, for Install health
+tools/build-zip.php           builds an installable zip with PHP alone, and signs its file list (not shipped in releases)
+tools/integrity-key.php       makes the release signing key (not shipped)
+tools/integrity-lib.php       what those two share (not shipped)
+tools/integrity-check.php     the standalone checker for a server's cron, kept outside the web root (not shipped)
+docs/INTEGRITY.md             setting up signing and the checker (not shipped)
 tools/build-logo.py           draws the ANSI-art logo in assets/img (not shipped in releases)
 tools/test-spin.php           tests that a spin saves completely or not at all, on a scratch MySQL database (not shipped)
 tests/                        PHPUnit tests, run by CI against MySQL (not shipped)

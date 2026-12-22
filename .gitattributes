@@ -12,6 +12,7 @@
 /.github       export-ignore
 /tools         export-ignore
 /docs/SETUP-BBS-ON-WORDPRESS.md export-ignore
+/docs/INTEGRITY.md export-ignore
 /composer.json  export-ignore
 /composer.lock  export-ignore
 /phpcs.xml.dist export-ignore
