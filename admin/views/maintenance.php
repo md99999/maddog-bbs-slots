@@ -87,6 +87,12 @@ $cmd = function ($command) {
     <p class="description">Cron follows the <em>server's</em> clock, often UTC, while the game uses the timezone in Settings &rarr; General
         (currently <code><?php echo esc_html(wp_timezone_string()); ?></code>, where it is now <?php echo esc_html(current_time('H:i')); ?>).
         Choose the hour that matches your local midnight.</p>
+
+    <h3>Protecting it from tampering</h3>
+    <p>The game's jobs run with the same rights as the rest of WordPress, so the protection that matters is for the whole site:
+        two-factor sign-in, <code>DISALLOW_FILE_EDIT</code> in <code>wp-config.php</code>, and checking the plugin's files against
+        the signed release from your own computer with <code>tools/verify-install.php</code>. The <strong>Hardening</strong> section
+        of the plugin's README.md lists every recommendation in order.</p>
 </div>
 
 <p class="description" style="max-width:860px">Resetting the jackpot, the scores or the whole game is under

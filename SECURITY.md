@@ -68,14 +68,18 @@ flawless: it is what to check, and where a mistake would most likely be.
   Install health panel warns if an old `install.sql` is still on the server. The Markdown files and
   the license are public documentation.
 - **No shell, `eval()`, `unserialize()` or dynamic code execution** anywhere in the plugin.
-- **Changes to the plugin's files can be detected.** Release zips list the SHA-256 of every file. Install
-  health compares against it, and `tools/integrity-check.php` verifies the signature on it from outside the
-  web root. See [docs/INTEGRITY.md](https://github.com/md99999/maddog-bbs-slots/blob/main/docs/INTEGRITY.md).
 - **Admin functions require `manage_options`** plus their own nonce, and are logged.
 - **Redirects are validated** with `wp_validate_redirect()` and `wp_safe_redirect()`.
 - **Bankroll, spin and jackpot changes are atomic** single UPDATE statements with the guard in the
   WHERE clause, so a double-submitted spin cannot spend the same spin or credits twice, two players
   cannot both collect the same jackpot, and nobody receives two bailouts or top-ups in a day.
+
+## Release integrity
+
+Release zips carry `checksums.json`, the SHA-256 of every file, signed with the maintainer's Ed25519 key.
+The public key is `tools/release-signing-key.pub`; the secret key never leaves the maintainer's computer.
+Check an installed copy with `tools/verify-install.php`, from a different computer than the one the site
+runs on. See "Hardening" in [README.md](README.md).
 
 ## In scope
 

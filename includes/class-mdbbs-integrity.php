@@ -2,18 +2,17 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Compares the plugin's files with integrity.json, the list of SHA-256 hashes that
+ * Compares the plugin's files with checksums.json, the list of SHA-256 hashes that
  * tools/build-zip.php puts in every release zip.
  *
  * This runs inside the plugin it is checking, so it finds accidents, half-finished uploads and
  * careless tampering. It cannot prove anything against someone who edits this file or the list as
- * well, and it does not check the list's signature. That is the job of tools/integrity-check.php,
- * which runs from cron, outside the web root, against a public key the web server cannot replace.
+ * well, and it does not check the list's signature. That is the job of tools/verify-install.php,
+ * which runs on another computer, with a public key nobody on the server can replace.
  */
 class MDBBS_Integrity {
-    const LIST_FILE = 'integrity.json';
-    const SIGNATURE_FILE = 'integrity.json.sig';
-    const FORMAT = 1;
+    const LIST_FILE = 'checksums.json';
+    const SIGNATURE_FILE = 'checksums.json.sig';
     const MAX_LIST_BYTES = 1048576;
     /** Far more entries than the plugin has; a bound on the work done if something fills the folder. */
     const MAX_ENTRIES = 5000;
@@ -60,7 +59,7 @@ class MDBBS_Integrity {
         if (is_link($file) || !is_file($file) || !is_readable($file) || filesize($file) > self::MAX_LIST_BYTES) return null;
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file in the plugin folder, not a URL.
         $data = json_decode((string) file_get_contents($file), true, 8);
-        if (!is_array($data) || ($data['format'] ?? null) !== self::FORMAT || ($data['plugin'] ?? null) !== MDBBS_Health::SLUG) return null;
+        if (!is_array($data) || ($data['plugin'] ?? null) !== MDBBS_Health::SLUG) return null;
         if (!is_string($data['version'] ?? null) || !is_array($data['files'] ?? null) || !$data['files']) return null;
         foreach ($data['files'] as $hash) {
             if (!is_string($hash) || !preg_match('/\A[0-9a-f]{64}\z/', $hash)) return null;

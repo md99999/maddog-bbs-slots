@@ -20,7 +20,7 @@ class MDBBS_Health {
      */
     public static function issues() {
         $out = [];
-        foreach ([self::check_migration(), self::check_legacy(), self::check_duplicates(), self::check_git(), self::check_folder(), self::check_stale_files(), self::check_dev_files(), self::check_git_files(), self::check_integrity()] as $issue) {
+        foreach ([self::check_migration(), self::check_legacy(), self::check_duplicates(), self::check_git(), self::check_folder(), self::check_stale_files(), self::check_dev_files(), self::check_git_files(), self::check_integrity(), self::check_file_edit()] as $issue) {
             if ($issue) $out[] = $issue;
         }
         return $out;
@@ -257,6 +257,23 @@ class MDBBS_Health {
         $is_clone = $dev || $git || is_dir(MDBBS_PATH . '.git');
         $result = MDBBS_Integrity::check(null, array_merge(['.git/', '.git'], $dev, $git, self::STALE_FILES));
         return self::integrity_issue($result, $is_clone);
+    }
+
+    /**
+     * The built-in file editors are the commonest way a stolen administrator login becomes edited
+     * PHP. Recommend switching them off.
+     */
+    private static function check_file_edit() {
+        if (defined('DISALLOW_FILE_EDIT') && DISALLOW_FILE_EDIT) return null;
+        if (defined('DISALLOW_FILE_MODS') && DISALLOW_FILE_MODS) return null;
+        return [
+            'level' => 'warning',
+            'title' => 'The WordPress file editors are switched on',
+            'body'  => '<p>Anyone who gets into an administrator account can rewrite plugin code from <em>Plugins &rarr;'
+                . ' Plugin File Editor</em>. Add this line to <code>wp-config.php</code>, above "That\'s all, stop editing":</p>'
+                . '<p><code>define(\'DISALLOW_FILE_EDIT\', true);</code></p>'
+                . '<p>See <em>Hardening</em> in README.md for the other recommendations.</p>',
+        ];
     }
 
     /** The notice for a result from MDBBS_Integrity::check(), or null for none. */
