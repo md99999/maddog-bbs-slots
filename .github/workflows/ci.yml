@@ -174,7 +174,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
-          extensions: mysqli, zip, dom
+          extensions: mysqli, zip, dom, sodium
 
       - name: Install locked dev dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
@@ -211,7 +211,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tmp-build
-          php tools/build-zip.php "$RUNNER_TEMP/maddog-bbs-slots.zip"
+          php tools/build-zip.php --unsigned "$RUNNER_TEMP/maddog-bbs-slots.zip"
           unzip -q "$RUNNER_TEMP/maddog-bbs-slots.zip" -d tmp-build
           test -f tmp-build/maddog-bbs-slots/maddog-bbs-slots.php
 

@@ -211,15 +211,56 @@ it, and remembers the answer for a day), if any other git file or folder came al
 anywhere in the plugin), if a second copy of the plugin is installed, or if
 files from an older version (such as `sql/install.sql`) were left behind by copying an update over
 the old folder. Each notice
-explains the fix. Game data lives in the database, so renaming the folder or deleting an extra copy
+explains the fix. It also reports any file changed, missing or added since the release was built, and
+warns if the WordPress file editors are switched on (see [Hardening](#hardening)). Game data lives in the database, so renaming the folder or deleting an extra copy
 loses nothing.
+
+### Hardening
+
+Listed from most to least valuable, for the usual case of one cPanel account. There, PHP, the WordPress
+files and cron all run as one user, so anyone who gets in as that user can change any check kept on the
+server. So: keep people out first, and run the check that counts **from your own computer**.
+
+1. **Turn on two-factor sign-in** for cPanel, your hosting account and every WordPress administrator. Keep
+   WordPress, themes and plugins updated, and delete the ones you do not use.
+2. **Switch off the WordPress file editors.** Add this to `wp-config.php`, above "That's all, stop editing":
+
+   ```php
+   define('DISALLOW_FILE_EDIT', true);
+   ```
+
+3. **Check the installed plugin from your own computer**, now and then and whenever something looks wrong.
+   In cPanel's File Manager, compress `wp-content/plugins/maddog-bbs-slots` to a zip, download it, delete the
+   zip from the server, and extract your copy to a new, empty folder. Then, in PowerShell in your clone of this repository:
+
+   ```powershell
+   $ext = php -r "echo dirname(realpath(PHP_BINARY)), '\ext';"
+   php -d "extension_dir=$ext" -d extension=sodium tools\verify-install.php C:\check\maddog-bbs-slots --expect-version=1.9.0
+   ```
+
+   It says `OK`, or lists every file changed, added or missing. `--expect-version` is the version you
+   installed; it catches someone putting back an older release with a known hole. On Mac or Linux, `php
+   tools/verify-install.php FOLDER` is normally enough.
+4. **Act on the warnings in Install health**, but do not rely on their absence. The plugin compares its own files
+   with the release, which catches accidents and careless tampering; anyone who can edit the
+   plugin can edit that check too.
+5. **Permissions:** files `644`, folders `755`, `wp-config.php` `600` or `640`. Nothing writable by everyone.
+
+**What this does not do.** Nothing alerts you between checks except the wp-admin warnings, and a change made and undone
+between two checks goes unseen. WordPress itself, other plugins, themes and the database are not covered.
+
+**If a check fails**, assume the site is compromised until you know otherwise: keep a copy of the changed files,
+reinstall from a signed release zip, check the rest of the site, and change the cPanel, database and
+WordPress administrator passwords.
 
 ### Building a release zip
 
 There is no build step: no compiler, no bundler, no dependencies to install. The plugin is its own
 source, and there are three ways to package it.
 
-#### 1. With git (the release build)
+#### 1. With git
+
+This adds no checksums, so use it only for testing; Install health says that the files cannot be checked.
 
 From a clone of the repository:
 
@@ -233,29 +274,50 @@ uncommitted edits are left out, and `.gitattributes` keeps development-only file
 `.gitattributes`, `.github`, `tools/` and the setup guide) out of the archive. On Windows the same command works in Git
 Bash or PowerShell wherever `git` is on the path.
 
-#### 2. With PHP, without git
+#### 2. With PHP (the release build)
 
-If git is not installed, or you are on Windows without a `zip` command, `tools/build-zip.php` does the
-same job with nothing but PHP:
+`tools/build-zip.php` adds `checksums.json`, the SHA-256 of every file, and signs it.
+
+**Once, on your own computer**, make the signing key, in a folder that is not synced or shared:
+
+```powershell
+$ext = php -r "echo dirname(realpath(PHP_BINARY)), '\ext';"
+mkdir C:\keys
+php -d "extension_dir=$ext" -d extension=sodium tools\keygen.php C:\keys\mdbbs-release.key
+copy C:\keys\mdbbs-release.key.pub tools\release-signing-key.pub
+```
+
+Commit `tools/release-signing-key.pub`. The other file is the secret key: it is not encrypted, so run the `icacls`
+command it prints, keep an offline backup, and never put it on the server, GitHub or a shared drive.
+Whoever has it can sign a tampered release. If it is lost or exposed, make a new pair, commit the new public
+key and sign the next release with it.
+
+**For each release**, with everything committed:
+
+```powershell
+php -d "extension_dir=$ext" -d extension=sodium -d extension=zip tools\build-zip.php --key=C:\keys\mdbbs-release.key
+```
+
+It refuses to sign anything that is not in git, or with a key that does not match the committed public key.
+(The `$ext` line is needed once in each new window. On Mac or Linux, leave out the `-d` options.) For a test build, use:
 
 ```bash
-php tools/build-zip.php
+php tools/build-zip.php --unsigned
 ```
 
 That writes `maddog-bbs-slots-<version>.zip` next to the plugin folder, taking the version from the plugin
 header, and prints the path, the file count and the size. Pass a path to put it somewhere else:
 
 ```bash
-php tools/build-zip.php /path/to/maddog-bbs-slots.zip
+php tools/build-zip.php --unsigned /path/to/maddog-bbs-slots.zip
 ```
 
 It needs PHP's `zip` extension, which is standard on hosting but sometimes switched off in a
 command-line PHP on Windows; the script says so plainly and stops if it is missing. (With the winget
 PHP on Windows, add `-d extension_dir="<php folder>\ext" -d extension=zip` to the command.) It packs the
-**working tree**, uncommitted edits included, which is the difference from `git archive`: useful while
-testing a change, and worth remembering when cutting a release. It skips `.git`, `.github`,
+**working tree**, so an unsigned build includes uncommitted edits. It skips `.git`, `.github`,
 `.gitignore`, `.gitattributes`, `tools/`, `node_modules`, `vendor`, editor leftovers and any zips or
-logs lying about, so it produces the same file list as the `git archive` command above. The script
+logs lying about, so it packs the same files as the `git archive` command above, plus the checksums. The script
 refuses to run over the web, and `tools/` is left out of both builds, so it never reaches a site.
 
 #### 3. Zipping the folder by hand
@@ -277,7 +339,7 @@ Only the plugin itself belongs in the zip. Leave these out (methods 1 and 2 do i
 | `.git/` | the repository and its whole history; the one that matters most |
 | `.github/` | GitHub settings and workflows |
 | `.gitignore`, `.gitattributes`, and any other `.git*` file (`.gitmodules`, `.gitkeep`) | git configuration |
-| `tools/` | the zip builder, `build-zip.php`, and the spin test |
+| `tools/` | the zip builder, the signing and verifying tools, and the spin test |
 | `tests/`, `phpunit.xml.dist` | the PHPUnit tests and their configuration |
 | `composer.json`, `composer.lock`, `phpcs.xml.dist`, `phpcs-security.xml.dist` | the development tools and coding-standards configuration |
 | `.htaccess` | only for installs from a clone |
@@ -309,7 +371,7 @@ unzip -l maddog-bbs-slots-1.7.0.zip | grep -E '/\.git|/tools/|SETUP-BBS|\.zip$|\
 2. If the database tables changed, raise `MDBBS_DB_VERSION` as well, so existing sites update their
    tables on the next page load.
 3. Commit and push.
-4. Build the zip with `git archive` (method 1), so it matches the commit exactly, and check it as above.
+4. Build the signed zip (method 2), and check it as above.
 5. Install it on a test site before a live one: **Plugins → Add New → Upload Plugin**, then
    **Replace current with uploaded**. Game data is in the database and survives the update.
 
@@ -519,7 +581,10 @@ sql/schema.php                database schema (applied with dbDelta and the site
 includes/class-mdbbs-core.php settings, table names, logging, symbols, wagers, ranks
 includes/class-mdbbs-health.php warns if the install came from a clone or a branch-named zip
 includes/class-mdbbs-migration.php moves the data of the old WP BBS Slots plugin across, once
-tools/build-zip.php           builds an installable zip with PHP alone (not shipped in releases)
+includes/class-mdbbs-integrity.php compares the installed files with checksums.json, for Install health
+tools/build-zip.php           builds and signs an installable zip (not shipped in releases)
+tools/keygen.php              makes the release signing key (not shipped)
+tools/verify-install.php      checks a copy of an installed plugin against its signed release (not shipped)
 tools/build-logo.py           draws the ANSI-art logo in assets/img (not shipped in releases)
 tools/test-spin.php           tests that a spin saves completely or not at all, on a scratch MySQL database (not shipped)
 tests/                        PHPUnit tests, run by CI against MySQL (not shipped)

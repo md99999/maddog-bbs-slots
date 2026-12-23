@@ -15,7 +15,7 @@ class PackagingTest extends MDBBS_Test_Case {
     public static function setUpBeforeClass(): void {
         if (!class_exists('ZipArchive')) self::markTestSkipped('PHP zip extension not available.');
         self::$zip = sys_get_temp_dir() . '/mdbbs-test-' . bin2hex(random_bytes(6)) . '.zip';
-        $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(MDBBS_TESTS_PLUGIN_DIR . 'tools/build-zip.php') . ' ' . escapeshellarg(self::$zip) . ' 2>&1';
+        $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(MDBBS_TESTS_PLUGIN_DIR . 'tools/build-zip.php') . ' --unsigned ' . escapeshellarg(self::$zip) . ' 2>&1';
         exec($cmd, $out, $status);
         if ($status !== 0) throw new RuntimeException("build-zip.php failed:\n" . implode("\n", $out));
         $zip = new ZipArchive();
@@ -31,6 +31,7 @@ class PackagingTest extends MDBBS_Test_Case {
     public function test_one_top_level_folder_with_the_main_file() {
         $this->assertContains('maddog-bbs-slots/maddog-bbs-slots.php', self::$entries);
         $this->assertContains('maddog-bbs-slots/readme.txt', self::$entries);
+        $this->assertContains('maddog-bbs-slots/checksums.json', self::$entries);
         foreach (self::$entries as $e) $this->assertStringStartsWith('maddog-bbs-slots/', $e);
     }
 

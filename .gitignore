@@ -14,5 +14,9 @@ node_modules/
 vendor/
 tmp-build/
 
+# Release signing keys: only the public key, tools/release-signing-key.pub, belongs in git.
+*.key
+*.pem
+
 # Test and build output
 .phpunit.result.cache

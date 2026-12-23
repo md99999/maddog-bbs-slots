@@ -74,6 +74,13 @@ flawless: it is what to check, and where a mistake would most likely be.
   WHERE clause, so a double-submitted spin cannot spend the same spin or credits twice, two players
   cannot both collect the same jackpot, and nobody receives two bailouts or top-ups in a day.
 
+## Release integrity
+
+Release zips carry `checksums.json`, the SHA-256 of every file, signed with the maintainer's Ed25519 key.
+The public key is `tools/release-signing-key.pub`; the secret key never leaves the maintainer's computer.
+Check an installed copy with `tools/verify-install.php`, from a different computer than the one the site
+runs on. See "Hardening" in [README.md](README.md).
+
 ## In scope
 
 - a game action that works without being signed in, or for the wrong player

@@ -28,7 +28,8 @@ $locations = get_registered_nav_menus();
         Installed from <code><?php echo esc_html(MDBBS_Health::folder()); ?></code>.</p>
     <?php if (!$mdbbs_issues) : ?>
         <p style="color:#008a20"><strong>Nothing to report.</strong> The plugin is in the folder updates expect, there is only
-            one copy of it, and no repository metadata is sitting in your web root.</p>
+            one copy of it, no repository metadata is sitting in your web root, and its files match the list made when the
+            release was built.</p>
     <?php else : foreach ($mdbbs_issues as $issue) : ?>
         <h3 style="margin-bottom:4px;color:<?php echo $issue['level'] === 'error' ? '#d63638' : '#996800'; ?>">
             <?php echo esc_html($issue['title']); ?>
