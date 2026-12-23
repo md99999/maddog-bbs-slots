@@ -10,6 +10,9 @@ Three pieces work together:
 
 It detects changes. It does not prevent them: see [File permissions](#file-permissions) for that.
 
+**Using cPanel?** Do steps 1 and 2 on your own computer, then follow
+[On cPanel, step by step](#on-cpanel-step-by-step). It needs no root access and no terminal on the server.
+
 ## 1. Make the signing key (once, on your own computer)
 
 Do this on the computer where you build releases, **never on the web server**. Choose a folder that is
@@ -27,9 +30,23 @@ It asks for a passphrase (12 characters or more) and writes two files:
 
 Note the fingerprint it prints. Each signed build prints it too, so you can see they match.
 
-PHP needs the `sodium` extension. With the winget PHP on Windows, add
-`-d extension_dir="<php folder>\ext" -d extension=sodium` (and `-d extension=zip` for the build) after
-`php`. If your terminal cannot hide the passphrase, the script says so before you type it.
+PHP needs the `sodium` extension. If your terminal cannot hide the passphrase, the script says so before
+you type it.
+
+### Steps 1 and 2 on Windows
+
+PHP for Windows comes with the extensions these tools need, but switched off. In PowerShell, in your clone of
+the repository, with everything committed:
+
+```powershell
+$ext = php -r "echo dirname(realpath(PHP_BINARY)), '\ext';"
+mkdir "$HOME\mdbbs-keys"
+php -d "extension_dir=$ext" -d extension=sodium tools\integrity-key.php "$HOME\mdbbs-keys\mdbbs-signing.key"
+php -d "extension_dir=$ext" -d extension=sodium -d extension=zip tools\build-zip.php "--sign-key=$HOME\mdbbs-keys\mdbbs-signing.key"
+```
+
+The first three lines are needed once (`$ext` again in each new window), the last one for each release. It
+prints where it put the zip: next to the repository folder, not in it.
 
 ## 2. Sign each release
 
@@ -67,19 +84,7 @@ Then create `/etc/cron.d/mdbbs-integrity` with this, as **one line**, using your
 17 * * * * mdbbscheck /usr/bin/php /opt/mdbbs-integrity/integrity-check.php --plugin=/path/to/wordpress/wp-content/plugins/maddog-bbs-slots --public-key=/opt/mdbbs-integrity/mdbbs-signing.key.pub --state-dir=/opt/mdbbs-integrity/state --email=you@example.com
 ```
 
-### On shared hosting
-
-Make a folder in your home directory, beside `public_html` and not inside it, with a `state` folder in it.
-Copy the two files there and add the same line to your crontab, without the `mdbbscheck` user name.
-
-**This is weaker.** On most shared hosting, PHP on the website runs as the same user that owns your
-crontab and home folder, so someone who breaks in through the website could alter the checker too. It
-still catches automated attacks that only touch the web folders. The checker prints a note when it and the plugin
-have the same owner.
-
-### Try it
-
-Run the same command by hand, as the user cron will use, first with `--test-email` added, to see that mail arrives (look in
+Then try it. Run the same command by hand, as the user cron will use, first with `--test-email` added, to see that mail arrives (look in
 the spam folder; `--from=` sets the sender), and then with `--verbose`:
 
 ```bash
@@ -88,6 +93,73 @@ sudo -u mdbbscheck php /opt/mdbbs-integrity/integrity-check.php --plugin=... --p
 
 It should say that all files match. To see an alert, add an empty file to the plugin folder, run it again,
 and delete the file.
+
+### On cPanel, step by step
+
+First install the signed zip from step 2 in WordPress: **Plugins → Add New → Upload Plugin**, then
+**Replace current with uploaded**.
+
+**A. Make the folders.** In cPanel, open **File Manager** and click your home folder (`/home/USER`, where `USER` is your cPanel
+user name) at the top of the tree. You should see `public_html` in the list; do not go into it.
+
+1. Click **+ Folder** and make `mdbbs-integrity`.
+2. Go into it and make another folder, `state`.
+3. Go back up, select `mdbbs-integrity`, click **Permissions** and set `0700`. Do the same for `state`.
+
+**B. Upload two files** into `mdbbs-integrity` (not into `state`), and leave their permissions at `0644`:
+
+- `integrity-check.php`, from the `tools` folder of the repository
+- `mdbbs-signing.key.pub`, from step 1. Only the one ending in `.pub`; the other never leaves your computer.
+
+You should now have:
+
+```
+/home/USER/
+    mdbbs-integrity/
+        integrity-check.php
+        mdbbs-signing.key.pub
+        state/
+    public_html/
+```
+
+**C. Find the plugin's full path.** In wp-admin, **Maddog BBS Slots → Maintenance** shows a `php` command with the
+real path in it. You want the part that ends in `/wp-content/plugins/maddog-bbs-slots`.
+
+**D. Add a test cron job.** In cPanel, open **Cron Jobs**. Under *Add New Cron Job*, choose **Once Per Minute** from
+*Common Settings*, and paste this as **one line**, with your own `USER`, plugin path and email address:
+
+```
+/usr/local/bin/php /home/USER/mdbbs-integrity/integrity-check.php --plugin=/home/USER/public_html/wp-content/plugins/maddog-bbs-slots --public-key=/home/USER/mdbbs-integrity/mdbbs-signing.key.pub --state-dir=/home/USER/mdbbs-integrity/state --email=you@example.com --verbose > /home/USER/mdbbs-integrity/result.txt 2>&1
+```
+
+If your Cron Jobs page shows a different path to PHP in its own example, use that one.
+
+**E. See that it works.** Wait two minutes, then view `result.txt` in the `mdbbs-integrity` folder. It should say
+**All files match the signed release.** (It also notes that the script and the plugin have the same owner. That is
+normal here; see the limit below.) The first run also emails you. If that email is not in your inbox or spam
+folder, add `--from=` with an address on your own domain, delete `trusted.json` from `state`, and wait for the next run.
+
+To see an alert, make an empty file called `test.txt` in the plugin folder and wait two minutes. An email should name
+it. Delete the file, and another says that the files match again.
+
+**F. Switch to the real job.** Edit the cron job: set *Minute* to `17` and the other four boxes to `*`, and remove
+` --verbose > /home/USER/mdbbs-integrity/result.txt 2>&1` from the end of the command. It now checks once an hour, and is silent unless something is wrong.
+
+If `result.txt` says something else:
+
+| It says | Do this |
+|---|---|
+| `this PHP has no sodium extension` | tick **sodium** in cPanel's **Select PHP Version → Extensions**; if you have no such page, ask your host to enable it for command-line PHP |
+| `CLI only.` | that PHP is the web version; ask your host for the path to command-line PHP |
+| `There is no usable signed file list` | the installed zip was not signed, or was signed with a different key |
+| `... is inside the website` | the `mdbbs-integrity` folder is in the site's own folder; move it up to `/home/USER` |
+| `can be written to by any user` | set the file to `0644`, or the folder to `0700` |
+| `No such file or directory`, or `there is no such folder` | a path in the command is wrong; check `USER` and the plugin path |
+| nothing, or there is no `result.txt` | the path to `mdbbs-integrity` is wrong, or the job has not run yet |
+
+**The limit on shared hosting.** PHP on the website usually runs as the same user that owns your cron jobs and home
+folder, so someone who breaks in through the website could alter the checker too. It still catches automated
+attacks that only touch the web folders.
 
 ## What to expect afterwards
 
